@@ -7,8 +7,9 @@ into a unified explainable directional assessment, multi-timeframe alignment, an
 
 import json
 from typing import Dict, List, Optional, Any, Tuple
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
+from sqlalchemy import desc
 import pandas as pd
 
 from backend.app.models.market_bias import MarketBiasSnapshot, BiasEngineConfig
@@ -112,7 +113,38 @@ class MarketBiasEngine:
         # M11: Institutional Flows
         evaluations["flows"] = FlowsFactorEvaluator.evaluate(db)
 
-        # 4. Dynamic Renormalization & Composite Scoring
+        # 4. Load Active Configuration & Dynamic Renormalization
+        active_weights = None
+        active_thresholds = None
+        min_cov = 50.0
+        min_fac = 4
+        cfg_ver = CONFIG_VERSION
+
+        if db is not None:
+            try:
+                active_cfg = db.query(BiasEngineConfig).filter(BiasEngineConfig.is_active == True).first()
+                if active_cfg:
+                    active_weights = {
+                        "technical": active_cfg.weight_technical,
+                        "market_structure": active_cfg.weight_market_structure,
+                        "options": active_cfg.weight_options,
+                        "regime": active_cfg.weight_regime,
+                        "news": active_cfg.weight_news,
+                        "global_cues": active_cfg.weight_global_cues,
+                        "flows": active_cfg.weight_flows,
+                    }
+                    active_thresholds = {
+                        "strong_bullish": active_cfg.threshold_strong_bullish,
+                        "bullish": active_cfg.threshold_bullish,
+                        "bearish": active_cfg.threshold_bearish,
+                        "strong_bearish": active_cfg.threshold_strong_bearish,
+                    }
+                    min_cov = active_cfg.min_coverage_pct
+                    min_fac = active_cfg.min_required_factors
+                    cfg_ver = active_cfg.config_version
+            except Exception as e:
+                app_logger.warning("Could not read active BiasEngineConfig: {}", e)
+
         (
             comb_score,
             classification,
@@ -120,7 +152,17 @@ class MarketBiasEngine:
             coverage_pct,
             factor_results,
             factor_breakdown,
-        ) = ScoringFramework.renormalize_and_combine(evaluations=evaluations)
+        ) = ScoringFramework.renormalize_and_combine(
+            evaluations=evaluations,
+            configured_weights=active_weights,
+            thresholds=active_thresholds,
+            min_coverage=min_cov,
+            min_factors=min_fac,
+        )
+
+        # Compute rigorous provenance and correlation summary
+        data_provenance, has_simulated = ScoringFramework.determine_aggregate_provenance(list(evaluations.values()))
+        correlation_summary = ScoringFramework.generate_correlation_summary(factor_results)
 
         # 5. Multi-Timeframe Analysis (5m, 15m, 30m, 1h, 1d)
         mtf_analysis, htf_ltf_alignment, exhaustion_warning = cls._evaluate_multi_timeframe(tf_candles)
@@ -154,45 +196,61 @@ class MarketBiasEngine:
         # Market Session Awareness
         session = cls._determine_market_session(now)
 
-        has_simulated = any(f.metrics.get("is_simulated", True) for f in factor_results) or True
-
         # Support & Resistance Proximity
         sr_proximity = cls._calculate_sr_proximity(ref_price, evaluations.get("market_structure"))
 
-        # 8. Persist Immutable Historical Snapshot
+        # 8. Persist Immutable Historical Snapshot (with deduplication)
         snapshot_id = None
-        if persist:
+        if persist and db is not None:
             try:
-                scores_dict = {f.factor_name: f.score for f in factor_results}
-                weights_dict = {f.factor_name: f.normalized_weight for f in factor_results}
-                details_dict = {f.factor_name: f.metrics for f in factor_results}
-
-                snap = MarketBiasSnapshot(
-                    symbol=canonical_sym,
-                    instrument_key=instrument_key,
-                    timeframe=timeframe,
-                    market_session=session,
-                    combined_score=comb_score,
-                    bias_classification=classification,
-                    heuristic_conviction=conviction,
-                    coverage_pct=coverage_pct,
-                    factor_scores_json=json.dumps(scores_dict),
-                    factor_weights_json=json.dumps(weights_dict),
-                    factor_details_json=json.dumps(details_dict),
-                    config_version=CONFIG_VERSION,
-                    reference_price=ref_price,
-                    timeframe_breakdown_json=json.dumps([m.model_dump() for m in mtf_analysis]),
-                    bullish_evidence_json=json.dumps(bullish_ev),
-                    bearish_evidence_json=json.dumps(bearish_ev),
-                    conflicting_evidence_json=json.dumps(conflicting_ev),
-                    stale_warnings_json=json.dumps(stale_warn),
-                    scenarios_json=json.dumps({k: v.model_dump() for k, v in scenarios.items()}),
-                    is_simulated=has_simulated,
-                    evaluation_timestamp=now,
+                # Deduplication: reuse snapshot if identical evaluation occurred within last 30 seconds
+                recent_cutoff = now - timedelta(seconds=30)
+                existing = (
+                    db.query(MarketBiasSnapshot)
+                    .filter(
+                        MarketBiasSnapshot.symbol == canonical_sym,
+                        MarketBiasSnapshot.timeframe == timeframe,
+                        MarketBiasSnapshot.evaluation_timestamp >= recent_cutoff,
+                        MarketBiasSnapshot.reference_price == ref_price,
+                        MarketBiasSnapshot.combined_score == comb_score,
+                    )
+                    .order_by(desc(MarketBiasSnapshot.evaluation_timestamp))
+                    .first()
                 )
-                db.add(snap)
-                db.commit()
-                snapshot_id = snap.id
+                if existing:
+                    snapshot_id = existing.id
+                else:
+                    scores_dict = {f.factor_name: f.score for f in factor_results}
+                    weights_dict = {f.factor_name: f.normalized_weight for f in factor_results}
+                    details_dict = {f.factor_name: f.metrics for f in factor_results}
+
+                    snap = MarketBiasSnapshot(
+                        symbol=canonical_sym,
+                        instrument_key=instrument_key,
+                        timeframe=timeframe,
+                        market_session=session,
+                        combined_score=comb_score,
+                        bias_classification=classification,
+                        heuristic_conviction=conviction,
+                        coverage_pct=coverage_pct,
+                        factor_scores_json=json.dumps(scores_dict),
+                        factor_weights_json=json.dumps(weights_dict),
+                        factor_details_json=json.dumps(details_dict),
+                        config_version=cfg_ver,
+                        reference_price=ref_price,
+                        timeframe_breakdown_json=json.dumps([m.model_dump() for m in mtf_analysis]),
+                        bullish_evidence_json=json.dumps(bullish_ev),
+                        bearish_evidence_json=json.dumps(bearish_ev),
+                        conflicting_evidence_json=json.dumps(conflicting_ev),
+                        stale_warnings_json=json.dumps(stale_warn),
+                        scenarios_json=json.dumps({k: v.model_dump() for k, v in scenarios.items()}),
+                        is_simulated=has_simulated,
+                        data_provenance=data_provenance,
+                        evaluation_timestamp=now,
+                    )
+                    db.add(snap)
+                    db.commit()
+                    snapshot_id = snap.id
             except Exception as exc:
                 app_logger.warning("Could not persist MarketBiasSnapshot: {}", exc)
                 db.rollback()
@@ -219,7 +277,9 @@ class MarketBiasEngine:
             conflicting_evidence=conflicting_ev,
             stale_warnings=stale_warn,
             is_simulated=has_simulated,
-            config_version=CONFIG_VERSION,
+            data_provenance=data_provenance,
+            correlation_summary=correlation_summary,
+            config_version=cfg_ver,
             evaluation_timestamp=now,
         )
 
@@ -309,12 +369,12 @@ class MarketBiasEngine:
         else:
             alignment = "MIXED_CONFLICT"
 
-        # Trend exhaustion detection
+        # Trend exhaustion detection (explicitly labeled caution, NOT a predictive reversal call)
         exhaustion_warning = None
         if htf_score >= 50.0 and ltf_score < 0.0:
-            exhaustion_warning = "Higher timeframe bullish momentum shows micro-exhaustion on lower timeframes"
+            exhaustion_warning = "CAUTION: Higher timeframe bullish momentum shows micro-exhaustion on lower timeframes (caution only: not a predictive reversal call)"
         elif htf_score <= -50.0 and ltf_score > 0.0:
-            exhaustion_warning = "Higher timeframe bearish momentum showing signs of oversold bounce on lower timeframes"
+            exhaustion_warning = "CAUTION: Higher timeframe bearish momentum shows oversold bounce on lower timeframes (caution only: not a predictive reversal call)"
 
         return mtf_results, alignment, exhaustion_warning
 
@@ -344,17 +404,18 @@ class MarketBiasEngine:
             scenario_type="BULLISH",
             title="Upside Breakout & Continuation Path",
             trigger_conditions=[
-                f"Sustained 15-min close above resistance level at {breakout_lvl:,.1f}",
+                f"Sustained 15-min price close above resistance level at {breakout_lvl:,.1f}",
                 "Volume expansion exceeding 1.25x 20-period moving average",
             ],
             confirmation_requirements=[
                 "Fast 9 EMA holding above 20 EMA on 15-minute timeframe",
-                "Option Put writing expanding with PCR(OI) remaining >= 1.05",
+                "Option Put writing expanding with PCR(OI) remaining >= 1.05 (Note: Heuristic rule — Options positioning provides derivative context only and cannot alone confirm an underlying breakout without sustained price acceptance above resistance and volume confirmation)",
             ],
             breakout_level=breakout_lvl,
             invalidating_conditions=[
                 f"Drop back and acceptance below intraday VWAP or {ref_price:,.1f}",
                 "Surge in India VIX > 17.5 signaling sudden hedging spike",
+                "Immediate volume collapse on breakout attempt",
             ],
         )
 
@@ -362,17 +423,18 @@ class MarketBiasEngine:
             scenario_type="BEARISH",
             title="Downside Breakdown & Distribution Path",
             trigger_conditions=[
-                f"Decisive break and 15-min acceptance below support at {breakdown_lvl:,.1f}",
-                "Failure to reclaim opening range low with heavy volume",
+                f"Decisive break and 15-min price close below support at {breakdown_lvl:,.1f}",
+                "Failure to reclaim opening range low with volume >= 1.20x 20-period average",
             ],
             confirmation_requirements=[
                 "Price sustained below 50 EMA on 30-minute timeframe",
-                "Call Wall shifting lower to cap intraday rallies",
+                "Call Wall shifting lower with PCR(OI) <= 0.85 (Note: Heuristic rule — Options positioning provides derivative context only and cannot alone confirm an underlying breakdown without sustained price breakdown and volume confirmation)",
             ],
             breakdown_level=breakdown_lvl,
             invalidating_conditions=[
                 f"Sharp reversal and reclaim above {ref_price:,.1f} with institutional absorption",
                 "FII net cash flows turning positive intraday",
+                "Quick reclaim of breakdown level within 2 subsequent candles",
             ],
         )
 
@@ -390,6 +452,7 @@ class MarketBiasEngine:
             range_bounds={"lower_bound": breakdown_lvl, "upper_bound": breakout_lvl},
             invalidating_conditions=[
                 f"High-volume breakout outside the {breakdown_lvl:,.1f} - {breakout_lvl:,.1f} boundaries",
+                "Sudden expansion in ATR > 1.5x 14-period average",
             ],
         )
 

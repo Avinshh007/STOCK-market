@@ -98,6 +98,34 @@ class RegimeFactorEvaluator:
         score = round(max(-100.0, min(100.0, total_raw)), 1)
         confidence = 0.70 if metrics.get("regime") else 0.50
 
+        # Determine data provenance from candles DataFrame
+        if "is_simulated" in candles_df.columns:
+            sim_series = candles_df["is_simulated"].dropna()
+            if sim_series.empty:
+                provenance = "UNKNOWN"
+                is_sim = True
+            elif sim_series.all():
+                provenance = "SIMULATED"
+                is_sim = True
+            elif not sim_series.any():
+                provenance = "REAL"
+                is_sim = False
+            else:
+                provenance = "MIXED"
+                is_sim = True
+        elif candles_df.attrs.get("is_simulated") is not None:
+            is_sim = bool(candles_df.attrs["is_simulated"])
+            provenance = "SIMULATED" if is_sim else "REAL"
+        elif getattr(candles_df, "is_simulated", None) is not None:
+            is_sim = bool(candles_df.is_simulated)
+            provenance = "SIMULATED" if is_sim else "REAL"
+        else:
+            provenance = "UNKNOWN"
+            is_sim = True
+
+        metrics["provenance"] = provenance
+        metrics["is_simulated"] = is_sim
+
         return FactorEvaluation(
             factor_name="regime",
             display_name="Market Regime",
@@ -108,5 +136,8 @@ class RegimeFactorEvaluator:
             supporting_observations=supporting,
             conflicting_observations=conflicting,
             metrics=metrics,
-            is_simulated=True,
+            is_simulated=is_sim,
+            provenance=provenance,
+            correlation_cluster="VOLATILITY_REGIME",
+            overlap_notes="Evaluates Bollinger Bandwidth expansion and annualized historical volatility; independent of directional trend bias.",
         )

@@ -151,7 +151,7 @@ class MarketStructureEngine:
 
         highs = df["high"].values
         lows = df["low"].values
-        timestamps = df["timestamp"].values
+        timestamps = df["timestamp"].to_numpy()
 
         for i in range(window, n - window):
             # Check swing high
@@ -437,7 +437,7 @@ class MarketStructureEngine:
         highs = df["high"].values
         lows = df["low"].values
         closes = df["close"].values
-        timestamps = df["timestamp"].values
+        timestamps = df["timestamp"].to_numpy()
 
         for i in range(1, n):
             ts = pd.to_datetime(timestamps[i]).to_pydatetime().replace(tzinfo=timezone.utc)

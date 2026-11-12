@@ -70,6 +70,24 @@ class NewsFactorEvaluator:
             # Confidence increases with article sample volume
             confidence = round(min(0.85, max(0.40, 0.40 + (total_articles / 100.0))), 2)
 
+            # Determine provenance from sentiment summary
+            is_sim_val = getattr(sentiment_summary, "is_simulated", None)
+            if is_sim_val is None:
+                provenance = "UNKNOWN"
+                is_sim = True
+            elif is_sim_val is True:
+                provenance = "SIMULATED"
+                is_sim = True
+            elif is_sim_val is False:
+                provenance = "REAL"
+                is_sim = False
+            else:
+                provenance = "UNKNOWN"
+                is_sim = True
+
+            metrics["provenance"] = provenance
+            metrics["is_simulated"] = is_sim
+
             return FactorEvaluation(
                 factor_name="news",
                 display_name="News Intelligence",
@@ -80,7 +98,10 @@ class NewsFactorEvaluator:
                 supporting_observations=supporting,
                 conflicting_observations=conflicting,
                 metrics=metrics,
-                is_simulated=False,
+                is_simulated=is_sim,
+                provenance=provenance,
+                correlation_cluster="SENTIMENT",
+                overlap_notes="Aggregates multi-source media sentiment and corporate/macro event detection; provides qualitative background to technical signals.",
             )
         except Exception as exc:
             return FactorEvaluation(

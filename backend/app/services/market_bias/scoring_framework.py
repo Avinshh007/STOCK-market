@@ -27,7 +27,7 @@ DEFAULT_THRESHOLDS: Dict[str, float] = {
 }
 
 MIN_COVERAGE_PCT: float = 50.0
-MIN_REQUIRED_FACTORS: int = 3
+MIN_REQUIRED_FACTORS: int = 4
 CONFIG_VERSION: str = "1.0.0"
 
 
@@ -46,6 +46,9 @@ class FactorEvaluation:
     missing_reason: Optional[str] = None
     metrics: Dict[str, Any] = field(default_factory=dict)
     is_simulated: bool = False
+    provenance: str = "SIMULATED"  # REAL, SIMULATED, MIXED, UNKNOWN
+    correlation_cluster: str = "INDEPENDENT"
+    overlap_notes: Optional[str] = None
 
 
 class ScoringFramework:
@@ -106,6 +109,9 @@ class ScoringFramework:
                         conflicting_observations=ev.conflicting_observations,
                         missing_reason=ev.missing_reason,
                         metrics=ev.metrics,
+                        provenance=getattr(ev, "provenance", "UNKNOWN"),
+                        correlation_cluster=getattr(ev, "correlation_cluster", "INDEPENDENT"),
+                        overlap_notes=getattr(ev, "overlap_notes", None),
                     )
                 )
             return 0.0, "INSUFFICIENT_DATA", 0.0, coverage_pct, factor_results, {}
@@ -143,6 +149,9 @@ class ScoringFramework:
                     conflicting_observations=ev.conflicting_observations,
                     missing_reason=ev.missing_reason,
                     metrics=ev.metrics,
+                    provenance=getattr(ev, "provenance", "SIMULATED"),
+                    correlation_cluster=getattr(ev, "correlation_cluster", "INDEPENDENT"),
+                    overlap_notes=getattr(ev, "overlap_notes", None),
                 )
             )
 
@@ -215,3 +224,77 @@ class ScoringFramework:
         scaled_conviction = base * (0.80 + 0.20 * coverage_factor)
 
         return round(max(0.30, min(0.92, scaled_conviction)), 2)
+
+    @classmethod
+    def determine_aggregate_provenance(
+        cls, evaluations: List[FactorEvaluation]
+    ) -> Tuple[str, bool]:
+        """
+        Determines the aggregated data provenance and is_simulated flag:
+        - REAL only when all active/available factors are verified REAL (is_simulated=False).
+        - SIMULATED when all active/available factors are SIMULATED.
+        - MIXED when both REAL and SIMULATED (or mixed within factors) are present.
+        - UNKNOWN if any active factor provenance is UNKNOWN or missing.
+        Never silently labels simulated or unknown data as real.
+        Returns:
+            (data_provenance: str, is_simulated: bool)
+        """
+        active = [ev for ev in evaluations if ev.is_available and ev.freshness != "MISSING"]
+        if not active:
+            return "UNKNOWN", True
+
+        provenance_set = {str(getattr(ev, "provenance", "UNKNOWN")).upper() for ev in active}
+        is_sim_flags = {bool(getattr(ev, "is_simulated", True)) for ev in active}
+
+        # Any unknown provenance immediately marks the aggregate UNKNOWN
+        if "UNKNOWN" in provenance_set:
+            return "UNKNOWN", True
+
+        # Strict Real-Only check
+        if provenance_set == {"REAL"} and is_sim_flags == {False}:
+            return "REAL", False
+
+        # Strict Simulated-Only check
+        if provenance_set == {"SIMULATED"} and is_sim_flags == {True}:
+            return "SIMULATED", True
+
+        # Mixed real and simulated
+        if "REAL" in provenance_set and ("SIMULATED" in provenance_set or "MIXED" in provenance_set):
+            return "MIXED", True
+
+        return "SIMULATED", True
+
+    @classmethod
+    def generate_correlation_summary(cls, factor_results: List[FactorResultSchema]) -> str:
+        """
+        Generates an explainable summary of cross-factor correlations and mitigations:
+        - PRICE_ACTION: Technical Analysis + Market Structure
+        - DERIVATIVES_POSITIONING: Options Analytics
+        - MACRO_FLOWS: Global Market Cues + Institutional Flows
+        - VOLATILITY_REGIME: Market Regime
+        - SENTIMENT: News Intelligence
+        """
+        clusters: Dict[str, List[str]] = {}
+        for f in factor_results:
+            if f.is_available:
+                cluster = getattr(f, "correlation_cluster", "INDEPENDENT")
+                clusters.setdefault(cluster, []).append(f.display_name)
+
+        summary_parts = []
+        if "PRICE_ACTION" in clusters:
+            summary_parts.append(
+                "PRICE_ACTION: Evaluates momentum oscillators (RSI/MACD) and structural pivot levels (swings/ORB) "
+                "with confluence recognition to mitigate redundant double-counting."
+            )
+        if "DERIVATIVES_POSITIONING" in clusters:
+            summary_parts.append(
+                "DERIVATIVES_POSITIONING: Options PCR and OI walls provide hedger context; "
+                "options positioning cannot confirm breakouts in isolation without underlying price and volume."
+            )
+        if "MACRO_FLOWS" in clusters:
+            summary_parts.append(
+                "MACRO_FLOWS: Global cues (US markets/crude) drive FII external risk sentiment; "
+                "DII domestic cash flows are analyzed for domestic absorption and diversification."
+            )
+
+        return " | ".join(summary_parts) if summary_parts else "Factors independently evaluated across standard clusters."

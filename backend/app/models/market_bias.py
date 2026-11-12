@@ -61,6 +61,7 @@ class MarketBiasSnapshot(Base):
     
     # Provenance
     is_simulated = Column(Boolean, default=False, nullable=False)
+    data_provenance = Column(String(32), default="SIMULATED", nullable=False)  # REAL, SIMULATED, MIXED, UNKNOWN
     data_sources_json = Column(Text, nullable=True)
     
     # Timestamps

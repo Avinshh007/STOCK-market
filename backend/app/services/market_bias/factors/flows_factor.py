@@ -82,6 +82,23 @@ class FlowsFactorEvaluator:
             score = round(max(-100.0, min(100.0, total_raw)), 1)
             confidence = 0.80
 
+            is_sim_val = getattr(flow_summary, "is_simulated", None)
+            if is_sim_val is None:
+                provenance = "UNKNOWN"
+                is_sim = True
+            elif is_sim_val is True:
+                provenance = "SIMULATED"
+                is_sim = True
+            elif is_sim_val is False:
+                provenance = "REAL"
+                is_sim = False
+            else:
+                provenance = "UNKNOWN"
+                is_sim = True
+
+            metrics["provenance"] = provenance
+            metrics["is_simulated"] = is_sim
+
             return FactorEvaluation(
                 factor_name="flows",
                 display_name="FII/DII Flows",
@@ -92,7 +109,10 @@ class FlowsFactorEvaluator:
                 supporting_observations=supporting,
                 conflicting_observations=conflicting,
                 metrics=metrics,
-                is_simulated=flow_summary.is_simulated,
+                is_simulated=is_sim,
+                provenance=provenance,
+                correlation_cluster="MACRO_FLOWS",
+                overlap_notes="Measures daily FII/DII cash transactions; foreign institutional flows correlate with global risk cues, while DII flows reflect domestic liquidity.",
             )
         except Exception as exc:
             return FactorEvaluation(

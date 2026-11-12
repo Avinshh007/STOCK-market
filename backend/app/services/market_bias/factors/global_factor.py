@@ -51,6 +51,23 @@ class GlobalFactorEvaluator:
                 "asset_biases": cue_resp.asset_biases,
             }
 
+            is_sim_val = getattr(cue_resp, "is_simulated", None)
+            if is_sim_val is None:
+                provenance = "UNKNOWN"
+                is_sim = True
+            elif is_sim_val is True:
+                provenance = "SIMULATED"
+                is_sim = True
+            elif is_sim_val is False:
+                provenance = "REAL"
+                is_sim = False
+            else:
+                provenance = "UNKNOWN"
+                is_sim = True
+
+            metrics["provenance"] = provenance
+            metrics["is_simulated"] = is_sim
+
             return FactorEvaluation(
                 factor_name="global_cues",
                 display_name="Global Cues",
@@ -61,7 +78,10 @@ class GlobalFactorEvaluator:
                 supporting_observations=cue_resp.supporting_observations,
                 conflicting_observations=cue_resp.conflicting_observations,
                 metrics=metrics,
-                is_simulated=cue_resp.is_simulated,
+                is_simulated=is_sim,
+                provenance=provenance,
+                correlation_cluster="MACRO_FLOWS",
+                overlap_notes="Evaluates overnight US equity markets, commodities (Crude), and USD/INR; closely correlated with FII risk appetite.",
             )
         except Exception as exc:
             return FactorEvaluation(

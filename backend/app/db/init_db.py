@@ -84,6 +84,12 @@ def _upgrade_sqlite_schema() -> None:
                 if "explanation" not in evt_cols:
                     conn.execute(text("ALTER TABLE market_events ADD COLUMN explanation TEXT"))
                 conn.commit()
+
+            if "market_bias_snapshots" in inspector.get_table_names():
+                bias_cols = {c["name"] for c in inspector.get_columns("market_bias_snapshots")}
+                if "data_provenance" not in bias_cols:
+                    conn.execute(text("ALTER TABLE market_bias_snapshots ADD COLUMN data_provenance VARCHAR(32) DEFAULT 'SIMULATED' NOT NULL"))
+                conn.commit()
     except Exception as e:
         app_logger.warning("SQLite schema column upgrade skipped/handled: {}", e)
 

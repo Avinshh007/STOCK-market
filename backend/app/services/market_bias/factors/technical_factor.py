@@ -156,6 +156,34 @@ class TechnicalFactorEvaluator:
         agreement = max(pos_cnt, neg_cnt) / tot_cnt
         confidence = round(min(0.95, max(0.40, 0.45 + 0.50 * agreement)), 2)
 
+        # Determine data provenance from candles DataFrame
+        if "is_simulated" in candles_df.columns:
+            sim_series = candles_df["is_simulated"].dropna()
+            if sim_series.empty:
+                provenance = "UNKNOWN"
+                is_sim = True
+            elif sim_series.all():
+                provenance = "SIMULATED"
+                is_sim = True
+            elif not sim_series.any():
+                provenance = "REAL"
+                is_sim = False
+            else:
+                provenance = "MIXED"
+                is_sim = True
+        elif candles_df.attrs.get("is_simulated") is not None:
+            is_sim = bool(candles_df.attrs["is_simulated"])
+            provenance = "SIMULATED" if is_sim else "REAL"
+        elif getattr(candles_df, "is_simulated", None) is not None:
+            is_sim = bool(candles_df.is_simulated)
+            provenance = "SIMULATED" if is_sim else "REAL"
+        else:
+            provenance = "UNKNOWN"
+            is_sim = True
+
+        metrics["provenance"] = provenance
+        metrics["is_simulated"] = is_sim
+
         return FactorEvaluation(
             factor_name="technical",
             display_name="Technical Analysis",
@@ -166,5 +194,8 @@ class TechnicalFactorEvaluator:
             supporting_observations=supporting,
             conflicting_observations=conflicting,
             metrics=metrics,
-            is_simulated=True,
+            is_simulated=is_sim,
+            provenance=provenance,
+            correlation_cluster="PRICE_ACTION",
+            overlap_notes="Evaluates momentum oscillators (RSI, MACD) and smoothed averages (EMA 9/20/50/200); shares underlying OHLCV with Market Structure.",
         )

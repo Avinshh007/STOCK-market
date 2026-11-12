@@ -142,6 +142,28 @@ class OptionsFactorEvaluator:
             agreement = max(pos_cnt, neg_cnt) / max(1, len(sub_scores))
             confidence = round(min(0.95, max(0.40, 0.50 + 0.45 * agreement)), 2)
 
+            # Inherit provenance from option chain data
+            if isinstance(chain, dict):
+                is_sim_val = chain.get("is_simulated")
+            else:
+                is_sim_val = getattr(chain, "is_simulated", None)
+
+            if is_sim_val is None:
+                provenance = "UNKNOWN"
+                is_sim = True
+            elif is_sim_val is True:
+                provenance = "SIMULATED"
+                is_sim = True
+            elif is_sim_val is False:
+                provenance = "REAL"
+                is_sim = False
+            else:
+                provenance = "UNKNOWN"
+                is_sim = True
+
+            metrics["provenance"] = provenance
+            metrics["is_simulated"] = is_sim
+
             return FactorEvaluation(
                 factor_name="options",
                 display_name="Options Analytics",
@@ -152,7 +174,10 @@ class OptionsFactorEvaluator:
                 supporting_observations=supporting,
                 conflicting_observations=conflicting,
                 metrics=metrics,
-                is_simulated=True,
+                is_simulated=is_sim,
+                provenance=provenance,
+                correlation_cluster="DERIVATIVES_POSITIONING",
+                overlap_notes="Measures option writer positioning (PCR, Call/Put Walls); heuristic only: options positioning cannot alone confirm an underlying breakout without sustained price acceptance and volume.",
             )
         except Exception as exc:
             return FactorEvaluation(

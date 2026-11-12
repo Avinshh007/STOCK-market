@@ -26,6 +26,9 @@ class FactorResultSchema(BaseModel):
     conflicting_observations: List[str] = Field(default_factory=list)
     missing_reason: Optional[str] = None
     metrics: Dict[str, Any] = Field(default_factory=dict)
+    provenance: str = Field("SIMULATED", description="Data provenance: REAL, SIMULATED, MIXED, or UNKNOWN")
+    correlation_cluster: str = Field("INDEPENDENT", description="Cluster category: PRICE_ACTION, DERIVATIVES_POSITIONING, MACRO_FLOWS, VOLATILITY_REGIME, SENTIMENT")
+    overlap_notes: Optional[str] = Field(None, description="Explanation of potential correlation or overlap with other factors")
 
 
 class TimeframeBiasSchema(BaseModel):
@@ -76,6 +79,8 @@ class MarketBiasEvaluationResponse(BaseModel):
     conflicting_evidence: List[str]
     stale_warnings: List[str]
     is_simulated: bool = False
+    data_provenance: str = Field("SIMULATED", description="Aggregated data provenance: REAL, SIMULATED, MIXED, or UNKNOWN")
+    correlation_summary: Optional[str] = Field(None, description="Summary of factor correlations and double-counting mitigations")
     config_version: str = "1.0.0"
     disclaimer: str = (
         "Multi-factor directional assessment derived from deterministic heuristic rules. "
@@ -99,6 +104,7 @@ class MarketBiasHistoryItem(BaseModel):
     coverage_pct: float
     reference_price: float
     is_simulated: bool
+    data_provenance: str = "SIMULATED"
     evaluation_timestamp: datetime
     actual_price_next_period: Optional[float] = None
     prediction_accuracy_verdict: Optional[str] = None

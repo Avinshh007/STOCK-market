@@ -398,3 +398,183 @@ def test_api_bias_config_endpoint(client: TestClient):
     assert "weights" in data
     assert "thresholds" in data
     assert abs(sum(data["weights"].values()) - 1.0) < 1e-4
+
+
+# ==============================================================================
+# 5. PHASE 7.1 AUDIT & RELIABILITY TESTS
+# ==============================================================================
+
+def test_provenance_real_only_inputs():
+    """Verify that when ALL input factors are verified REAL, aggregate provenance is REAL and is_simulated is False."""
+    evals = [
+        FactorEvaluation(factor_name="technical", display_name="Technical", score=30.0, confidence=0.8, is_available=True, is_simulated=False, provenance="REAL"),
+        FactorEvaluation(factor_name="market_structure", display_name="Structure", score=25.0, confidence=0.8, is_available=True, is_simulated=False, provenance="REAL"),
+        FactorEvaluation(factor_name="options", display_name="Options", score=20.0, confidence=0.7, is_available=True, is_simulated=False, provenance="REAL"),
+        FactorEvaluation(factor_name="flows", display_name="Flows", score=40.0, confidence=0.8, is_available=True, is_simulated=False, provenance="REAL"),
+    ]
+    prov, is_sim = ScoringFramework.determine_aggregate_provenance(evals)
+    assert prov == "REAL"
+    assert is_sim is False
+
+
+def test_provenance_simulated_only_inputs():
+    """Verify that when all factors are SIMULATED, aggregate is SIMULATED and is_simulated is True."""
+    evals = [
+        FactorEvaluation(factor_name="technical", display_name="Technical", score=30.0, confidence=0.8, is_available=True, is_simulated=True, provenance="SIMULATED"),
+        FactorEvaluation(factor_name="market_structure", display_name="Structure", score=25.0, confidence=0.8, is_available=True, is_simulated=True, provenance="SIMULATED"),
+        FactorEvaluation(factor_name="options", display_name="Options", score=20.0, confidence=0.7, is_available=True, is_simulated=True, provenance="SIMULATED"),
+        FactorEvaluation(factor_name="flows", display_name="Flows", score=40.0, confidence=0.8, is_available=True, is_simulated=True, provenance="SIMULATED"),
+    ]
+    prov, is_sim = ScoringFramework.determine_aggregate_provenance(evals)
+    assert prov == "SIMULATED"
+    assert is_sim is True
+
+
+def test_provenance_mixed_inputs():
+    """Verify that when inputs are mixed (some REAL, some SIMULATED), aggregate is MIXED and is_simulated is True."""
+    evals = [
+        FactorEvaluation(factor_name="technical", display_name="Technical", score=30.0, confidence=0.8, is_available=True, is_simulated=False, provenance="REAL"),
+        FactorEvaluation(factor_name="market_structure", display_name="Structure", score=25.0, confidence=0.8, is_available=True, is_simulated=False, provenance="REAL"),
+        FactorEvaluation(factor_name="options", display_name="Options", score=20.0, confidence=0.7, is_available=True, is_simulated=True, provenance="SIMULATED"),
+        FactorEvaluation(factor_name="flows", display_name="Flows", score=40.0, confidence=0.8, is_available=True, is_simulated=True, provenance="SIMULATED"),
+    ]
+    prov, is_sim = ScoringFramework.determine_aggregate_provenance(evals)
+    assert prov == "MIXED"
+    assert is_sim is True
+
+
+def test_provenance_unknown_missing():
+    """Verify that if any factor provenance is UNKNOWN, aggregate is UNKNOWN and is_simulated is True."""
+    evals = [
+        FactorEvaluation(factor_name="technical", display_name="Technical", score=30.0, confidence=0.8, is_available=True, is_simulated=False, provenance="REAL"),
+        FactorEvaluation(factor_name="market_structure", display_name="Structure", score=25.0, confidence=0.8, is_available=True, is_simulated=False, provenance="REAL"),
+        FactorEvaluation(factor_name="options", display_name="Options", score=20.0, confidence=0.7, is_available=True, is_simulated=True, provenance="UNKNOWN"),
+        FactorEvaluation(factor_name="flows", display_name="Flows", score=40.0, confidence=0.8, is_available=True, is_simulated=False, provenance="REAL"),
+    ]
+    prov, is_sim = ScoringFramework.determine_aggregate_provenance(evals)
+    assert prov == "UNKNOWN"
+    assert is_sim is True
+
+
+def test_enforce_min_required_factor_count_even_if_coverage_ok():
+    """Verify that if available factor count < min_required_factors, engine returns INSUFFICIENT_DATA even if coverage >= 50%."""
+    # Suppose we have only 2 factors that sum to 55% weight (e.g. customized weights: tech 35%, structure 20%)
+    custom_weights = {"technical": 0.35, "market_structure": 0.20, "options": 0.15, "regime": 0.10, "news": 0.10, "flows": 0.10}
+    evals = {
+        "technical": FactorEvaluation(factor_name="technical", display_name="Tech", score=50.0, confidence=0.8, is_available=True),
+        "market_structure": FactorEvaluation(factor_name="market_structure", display_name="Struct", score=40.0, confidence=0.8, is_available=True),
+        "options": FactorEvaluation(factor_name="options", display_name="Opt", score=0.0, confidence=0.0, is_available=False, freshness="MISSING"),
+        "regime": FactorEvaluation(factor_name="regime", display_name="Regime", score=0.0, confidence=0.0, is_available=False, freshness="MISSING"),
+        "news": FactorEvaluation(factor_name="news", display_name="News", score=0.0, confidence=0.0, is_available=False, freshness="MISSING"),
+        "flows": FactorEvaluation(factor_name="flows", display_name="Flows", score=0.0, confidence=0.0, is_available=False, freshness="MISSING"),
+    }
+    # Coverage is 55.0% (>= 50%), but factor count is 2 (< min_factors=4)
+    comb_score, classification, conviction, coverage_pct, factors, breakdown = ScoringFramework.renormalize_and_combine(
+        evaluations=evals,
+        configured_weights=custom_weights,
+        min_coverage=50.0,
+        min_factors=4,
+    )
+    assert coverage_pct == 55.0
+    assert classification == "INSUFFICIENT_DATA"
+    assert comb_score == 0.0
+    assert conviction == 0.0
+
+
+def test_score_symmetry_positive_and_negative():
+    """Verify that exactly inverting factor scores produces inverted combined score with identical conviction."""
+    evals_pos = {
+        "technical": FactorEvaluation(factor_name="technical", display_name="Tech", score=40.0, confidence=0.8, is_available=True),
+        "market_structure": FactorEvaluation(factor_name="market_structure", display_name="Struct", score=30.0, confidence=0.8, is_available=True),
+        "options": FactorEvaluation(factor_name="options", display_name="Opt", score=20.0, confidence=0.7, is_available=True),
+        "flows": FactorEvaluation(factor_name="flows", display_name="Flows", score=50.0, confidence=0.85, is_available=True),
+    }
+    evals_neg = {
+        "technical": FactorEvaluation(factor_name="technical", display_name="Tech", score=-40.0, confidence=0.8, is_available=True),
+        "market_structure": FactorEvaluation(factor_name="market_structure", display_name="Struct", score=-30.0, confidence=0.8, is_available=True),
+        "options": FactorEvaluation(factor_name="options", display_name="Opt", score=-20.0, confidence=0.7, is_available=True),
+        "flows": FactorEvaluation(factor_name="flows", display_name="Flows", score=-50.0, confidence=0.85, is_available=True),
+    }
+
+    score_pos, class_pos, conv_pos, cov_pos, _, _ = ScoringFramework.renormalize_and_combine(evaluations=evals_pos, min_factors=3)
+    score_neg, class_neg, conv_neg, cov_neg, _, _ = ScoringFramework.renormalize_and_combine(evaluations=evals_neg, min_factors=3)
+
+    assert score_pos == pytest.approx(-score_neg, abs=1e-2)
+    assert conv_pos == pytest.approx(conv_neg, abs=1e-2)
+    assert class_pos in ["BULLISH", "STRONG_BULLISH"]
+    assert class_neg in ["BEARISH", "STRONG_BEARISH"]
+
+
+def test_scoring_reproducibility():
+    """Verify that evaluating the exact same FactorEvaluation bundle twice produces identical outputs."""
+    evals = {
+        "technical": FactorEvaluation(factor_name="technical", display_name="Tech", score=25.5, confidence=0.75, is_available=True),
+        "market_structure": FactorEvaluation(factor_name="market_structure", display_name="Struct", score=18.0, confidence=0.70, is_available=True),
+        "options": FactorEvaluation(factor_name="options", display_name="Opt", score=-10.0, confidence=0.65, is_available=True),
+        "flows": FactorEvaluation(factor_name="flows", display_name="Flows", score=35.0, confidence=0.80, is_available=True),
+    }
+    run1 = ScoringFramework.renormalize_and_combine(evaluations=evals, min_factors=3)
+    run2 = ScoringFramework.renormalize_and_combine(evaluations=evals, min_factors=3)
+
+    assert run1[0] == run2[0]  # combined_score
+    assert run1[1] == run2[1]  # classification
+    assert run1[2] == run2[2]  # conviction
+    assert run1[3] == run2[3]  # coverage_pct
+    assert run1[5] == run2[5]  # factor_breakdown
+
+
+def test_factor_correlation_clusters_and_summary():
+    """Verify factor clusters are categorized and correlation summary explains double-counting mitigations."""
+    evals = {
+        "technical": FactorEvaluation(factor_name="technical", display_name="Technical Analysis", score=30.0, confidence=0.8, is_available=True, correlation_cluster="PRICE_ACTION", overlap_notes="OHLCV momentum"),
+        "market_structure": FactorEvaluation(factor_name="market_structure", display_name="Market Structure", score=25.0, confidence=0.8, is_available=True, correlation_cluster="PRICE_ACTION", overlap_notes="OHLCV levels"),
+        "options": FactorEvaluation(factor_name="options", display_name="Options Analytics", score=20.0, confidence=0.7, is_available=True, correlation_cluster="DERIVATIVES_POSITIONING", overlap_notes="PCR/Walls"),
+        "flows": FactorEvaluation(factor_name="flows", display_name="FII/DII Flows", score=40.0, confidence=0.8, is_available=True, correlation_cluster="MACRO_FLOWS", overlap_notes="FII flows"),
+    }
+    _, _, _, _, factor_results, _ = ScoringFramework.renormalize_and_combine(evaluations=evals, min_factors=3)
+    assert len(factor_results) == 4
+    for f in factor_results:
+        assert f.correlation_cluster in ["PRICE_ACTION", "DERIVATIVES_POSITIONING", "MACRO_FLOWS"]
+        assert f.overlap_notes is not None
+
+    summary = ScoringFramework.generate_correlation_summary(factor_results)
+    assert "PRICE_ACTION" in summary
+    assert "DERIVATIVES_POSITIONING" in summary
+    assert "MACRO_FLOWS" in summary
+
+
+def test_historical_snapshot_immutability(db_session: Session):
+    """Verify that updating configuration weights does not mutate previously persisted snapshot scores."""
+    # Persist a baseline evaluation
+    resp = MarketBiasEngine.evaluate_instrument(db=db_session, symbol="NIFTY 50", persist=True)
+    orig_snap = db_session.query(MarketBiasSnapshot).filter(MarketBiasSnapshot.id == resp.id).first()
+    assert orig_snap is not None
+    orig_score = orig_snap.combined_score
+    orig_weights_json = orig_snap.factor_weights_json
+    orig_cfg = orig_snap.config_version
+
+    # Modify configuration weights in DB
+    cfg = db_session.query(BiasEngineConfig).filter(BiasEngineConfig.is_active == True).first()
+    if cfg:
+        cfg.weight_technical = 0.50
+        cfg.weight_flows = 0.05
+        db_session.commit()
+
+    # Query the existing historical snapshot again
+    refetched_snap = db_session.query(MarketBiasSnapshot).filter(MarketBiasSnapshot.id == resp.id).first()
+    assert refetched_snap.combined_score == orig_score
+    assert refetched_snap.factor_weights_json == orig_weights_json
+    assert refetched_snap.config_version == orig_cfg
+
+
+def test_snapshot_deduplication(db_session: Session):
+    """Verify that calling evaluate_instrument twice in rapid succession reuses snapshot ID rather than creating duplicates."""
+    resp1 = MarketBiasEngine.evaluate_instrument(db=db_session, symbol="BANK NIFTY", persist=True)
+    count_after_first = db_session.query(MarketBiasSnapshot).filter(MarketBiasSnapshot.symbol == "BANK NIFTY").count()
+
+    resp2 = MarketBiasEngine.evaluate_instrument(db=db_session, symbol="BANK NIFTY", persist=True)
+    count_after_second = db_session.query(MarketBiasSnapshot).filter(MarketBiasSnapshot.symbol == "BANK NIFTY").count()
+
+    # Second call within seconds with identical ref_price and score should deduplicate
+    assert resp1.id == resp2.id
+    assert count_after_second == count_after_first
