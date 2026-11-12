@@ -5,8 +5,10 @@ and risk guardrail monitoring during official NSE trading hours using APSchedule
 Respects Asia/Kolkata timezone, calendar holidays, and data feed health.
 """
 
+import os
+import uuid
 import threading
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone, date, timedelta
 from zoneinfo import ZoneInfo
 from typing import Optional, Dict, Any, Tuple, List
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -18,6 +20,7 @@ from backend.app.services.calendar_service import NSEExpiryCalendarProvider
 from backend.app.services.data_freshness_service import DataFreshnessService
 from backend.app.services.alerts.lifecycle_manager import AlertLifecycleManager
 from backend.app.services.simulated_feed_service import simulated_feed
+from backend.app.models.alerts import SchedulerProcessLock
 
 
 KOLKATA_TZ = ZoneInfo("Asia/Kolkata")
@@ -34,6 +37,7 @@ class AlertSchedulerService:
 
     def __init__(self, interval_seconds: int = 60):
         self.interval_seconds = interval_seconds
+        self.worker_id = f"worker_{os.getpid()}_{uuid.uuid4().hex[:8]}"
         self._scheduler = BackgroundScheduler(timezone=KOLKATA_TZ)
         self._lock = threading.RLock()
         self._scan_lock = threading.Lock()
@@ -48,6 +52,65 @@ class AlertSchedulerService:
         self.total_alerts_dispatched = 0
         self.total_alerts_expired = 0
         self.target_symbols = ["NIFTY 50", "BANK NIFTY"]
+
+    def acquire_distributed_lock(self, db: Any, lease_seconds: int = 120) -> bool:
+        """
+        Database-backed distributed lock coordination.
+        Ensures that across multiple FastAPI workers/processes, only one worker
+        holds the active scan execution lease at any given time.
+        """
+        now_utc = datetime.now(timezone.utc)
+        expires_at = now_utc + timedelta(seconds=lease_seconds)
+
+        try:
+            lock = db.query(SchedulerProcessLock).filter(
+                SchedulerProcessLock.lock_name == self.JOB_ID
+            ).first()
+
+            if not lock:
+                lock = SchedulerProcessLock(
+                    lock_name=self.JOB_ID,
+                    holder_id=self.worker_id,
+                    acquired_at=now_utc,
+                    expires_at=expires_at,
+                    heartbeat_at=now_utc,
+                )
+                db.add(lock)
+                db.commit()
+                return True
+
+            lock_exp = lock.expires_at if lock.expires_at.tzinfo else lock.expires_at.replace(tzinfo=timezone.utc)
+            if lock_exp <= now_utc or lock.holder_id == self.worker_id:
+                lock.holder_id = self.worker_id
+                lock.acquired_at = now_utc
+                lock.expires_at = expires_at
+                lock.heartbeat_at = now_utc
+                db.commit()
+                return True
+
+            app_logger.warning(
+                "Multi-process scan coordination: Lock '{}' held by process '{}' until {}.",
+                self.JOB_ID, lock.holder_id, lock.expires_at.isoformat()
+            )
+            return False
+        except Exception as exc:
+            app_logger.error("Failed to acquire distributed lock: {}", exc)
+            db.rollback()
+            return False
+
+    def release_distributed_lock(self, db: Any) -> None:
+        """Releases the database distributed lock if held by this worker process."""
+        try:
+            lock = db.query(SchedulerProcessLock).filter(
+                SchedulerProcessLock.lock_name == self.JOB_ID,
+                SchedulerProcessLock.holder_id == self.worker_id,
+            ).first()
+            if lock:
+                db.delete(lock)
+                db.commit()
+        except Exception as exc:
+            app_logger.error("Failed to release distributed lock: {}", exc)
+            db.rollback()
 
     def check_market_session(self, current_dt: Optional[datetime] = None) -> Tuple[bool, str]:
         """
@@ -180,6 +243,8 @@ class AlertSchedulerService:
             db = SessionLocal()
             session_created = True
 
+        lock_acquired = False
+
         result_summary: Dict[str, Any] = {
             "status": "COMPLETED",
             "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -190,6 +255,13 @@ class AlertSchedulerService:
         }
 
         try:
+            # Multi-process coordination: Acquire distributed database lock
+            lock_acquired = self.acquire_distributed_lock(db)
+            if not lock_acquired:
+                result_summary["status"] = "SKIPPED_MULTI_PROCESS_LOCK"
+                result_summary["message"] = "Scan skipped: distributed lock held by another worker process."
+                return result_summary
+
             # 1. Check Market Session (Skip if closed and not forced)
             is_open, session_msg = self.check_market_session()
             result_summary["session_open"] = is_open
@@ -248,6 +320,8 @@ class AlertSchedulerService:
             app_logger.error("Alert scheduler scan failed: {}", exc)
 
         finally:
+            if lock_acquired and db is not None:
+                self.release_distributed_lock(db)
             if session_created and db is not None:
                 db.close()
             self._scan_lock.release()

@@ -7,6 +7,9 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.security import get_current_operator
+from backend.app.models.operator import OperatorUser
+from backend.app.models.system import SystemAuditLog
 from backend.app.schemas.risk import (
     RiskProfileUpdate,
     RiskProfileResponse,
@@ -51,9 +54,21 @@ def get_risk_profile(db: Session = Depends(get_db)) -> RiskProfileResponse:
 )
 def update_risk_profile(
     payload: RiskProfileUpdate,
+    current_op: OperatorUser = Depends(get_current_operator),
     db: Session = Depends(get_db),
 ) -> RiskProfileResponse:
-    return RiskService.update_profile(db, payload)
+    res = RiskService.update_profile(db, payload)
+
+    audit = SystemAuditLog(
+        event_type="RISK_PROFILE_UPDATED",
+        source=f"OPERATOR:{current_op.username}",
+        message=f"Operator '{current_op.username}' updated risk profile parameters.",
+        level="WARNING",
+    )
+    db.add(audit)
+    db.commit()
+
+    return res
 
 
 @router.post(

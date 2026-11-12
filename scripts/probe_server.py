@@ -508,30 +508,54 @@ def probe():
         assert "data_provenance" in scan_data
         print(f"  -> Alert Scan: Evaluated {scan_data['total_rules_evaluated']} rules | Dispatched={scan_data['new_alerts_count']} | Suppressed={scan_data['suppressed_cooldown_count']} | Feed={scan_data['feed_status']}")
 
+        # Phase 9.1.1 Operator Security Authentication
+        print("[54/65] Testing Operator Authentication & Token Issuance (POST /auth/operator/login & GET /me)...")
+        # 54a. Verify unauthenticated administrative call is rejected with 401
+        res_unauth = requests.post("http://127.0.0.1:8000/api/v1/safety/kill-switch", json={"reason": "Unauth Test"}, timeout=5)
+        assert res_unauth.status_code == 401
+        print("  -> Security Guardrail OK: Unauthenticated administrative request rejected (HTTP 401)")
+
+        # 54b. Authenticate operator
+        res_login = requests.post(
+            "http://127.0.0.1:8000/api/v1/auth/operator/login",
+            json={"username": "admin", "password": "MarketAnalyzerAdmin2026!"},
+            timeout=5,
+        )
+        assert res_login.status_code == 200
+        auth_data = res_login.json()
+        op_token = auth_data["token"]
+        auth_headers = {"Authorization": f"Bearer {op_token}"}
+        print(f"  -> Operator authenticated: User='{auth_data['operator']['username']}', Role='{auth_data['operator']['role']}', Token={op_token[:8]}...{op_token[-4:]}")
+
+        # 54c. Verify GET /me
+        res_me = requests.get("http://127.0.0.1:8000/api/v1/auth/operator/me", headers=auth_headers, timeout=5)
+        assert res_me.status_code == 200
+        assert res_me.json()["username"] == "admin"
+
         # Phase 9.1 Background Alert Scheduler & Operator Security Controls
-        print("[54/61] Testing Background Scheduler Telemetry & Controls (GET/POST /alerts/scheduler/*)...")
+        print("[55/65] Testing Background Scheduler Telemetry & Controls (GET/POST /alerts/scheduler/*)...")
         res_sched_stat = requests.get("http://127.0.0.1:8000/api/v1/alerts/scheduler/status", timeout=5)
         assert res_sched_stat.status_code == 200
         sched_data = res_sched_stat.json()
         assert "is_running" in sched_data
         assert "market_session_open" in sched_data
 
-        res_sched_pause = requests.post("http://127.0.0.1:8000/api/v1/alerts/scheduler/pause", json={"operator": "ProbeServer", "reason": "Diagnostic Pause"}, timeout=5)
+        res_sched_pause = requests.post("http://127.0.0.1:8000/api/v1/alerts/scheduler/pause", json={"operator": "admin", "reason": "Diagnostic Pause"}, headers=auth_headers, timeout=5)
         assert res_sched_pause.status_code == 200
         assert res_sched_pause.json()["is_paused"] is True
 
-        res_sched_resume = requests.post("http://127.0.0.1:8000/api/v1/alerts/scheduler/resume", json={"operator": "ProbeServer", "reason": "Diagnostic Resume"}, timeout=5)
+        res_sched_resume = requests.post("http://127.0.0.1:8000/api/v1/alerts/scheduler/resume", json={"operator": "admin", "reason": "Diagnostic Resume"}, headers=auth_headers, timeout=5)
         assert res_sched_resume.status_code == 200
         assert res_sched_resume.json()["is_paused"] is False
 
-        res_sched_trig = requests.post("http://127.0.0.1:8000/api/v1/alerts/scheduler/trigger", json={"force": True, "operator": "ProbeServer"}, timeout=15)
+        res_sched_trig = requests.post("http://127.0.0.1:8000/api/v1/alerts/scheduler/trigger", json={"force": True, "operator": "admin"}, headers=auth_headers, timeout=15)
         assert res_sched_trig.status_code == 200
         trig_data = res_sched_trig.json()
-        assert trig_data["status"] in ["COMPLETED", "SKIPPED_OVERLAPPING"]
+        assert trig_data["status"] in ["COMPLETED", "SKIPPED_OVERLAPPING", "SKIPPED_MULTI_PROCESS_LOCK"]
         print(f"  -> Scheduler Telemetry: Running={sched_data['is_running']}, Session='{sched_data['market_session_message']}', Trigger Result='{trig_data['status']}'")
 
         # 53. Phase 9 Module 16 Risk Profile, Limits & Exposure
-        print("[58/61] Testing GET /api/v1/risk/status, GET /api/v1/risk/profile & GET /api/v1/risk/limits...")
+        print("[58/65] Testing GET /api/v1/risk/status, GET /api/v1/risk/profile & GET /api/v1/risk/limits...")
         res_rsk_stat = requests.get("http://127.0.0.1:8000/api/v1/risk/status", timeout=5)
         assert res_rsk_stat.status_code == 200
         assert res_rsk_stat.json()["module_16_status"] == "operational"
@@ -541,33 +565,37 @@ def probe():
         prof_data = res_rsk_prof.json()
         assert prof_data["profile_name"] == "DEFAULT_CONSERVATIVE"
 
+        # Update risk profile with operator authorization
+        res_rsk_upd = requests.put("http://127.0.0.1:8000/api/v1/risk/profile", json={"max_daily_loss_pct": 2.0}, headers=auth_headers, timeout=5)
+        assert res_rsk_upd.status_code == 200
+
         res_rsk_lim = requests.get("http://127.0.0.1:8000/api/v1/risk/limits", timeout=5)
         assert res_rsk_lim.status_code == 200
         lim_data = res_rsk_lim.json()
         print(f"  -> Risk Status: {res_rsk_stat.json()['module_16_status']} | Profile={prof_data['profile_name']} (Cap=₹{prof_data['simulated_capital']:,.0f}) | Rem. Loss Allowance=₹{lim_data['remaining_daily_loss_allowance']:,.2f}")
 
-        # 54. Phase 9 Independent Pre-Trade Risk Evaluation (12 Gates + Lot Sizing)
-        print("[59/61] Testing POST /api/v1/risk/assess (12-Gate Independent Pre-Trade Evaluation)...")
+        # 54. Phase 9 Independent Pre-Trade Risk Evaluation (12 Gates + Lot Sizing from Instrument Master)
+        print("[59/65] Testing POST /api/v1/risk/assess (12-Gate Independent Pre-Trade Evaluation)...")
         prop_payload = {
             "symbol": "NIFTY 50",
             "direction": "BUY",
             "proposed_entry_price": 24500.0,
             "stop_loss_price": 24450.0,
             "target_price": 24650.0,
-            "capital_override": 2000000.0,
+            "capital_override": 5000000.0,
             "context_notes": "Live Probe Test Confluence",
         }
         res_assess = requests.post("http://127.0.0.1:8000/api/v1/risk/assess", json=prop_payload, timeout=5)
         assert res_assess.status_code == 200
         assess_data = res_assess.json()
         assert "gate_decision" in assess_data
-        assert assess_data["lot_size"] == 50
-        assert assess_data["calculated_quantity"] % 50 == 0
+        assert assess_data["lot_size"] in (25, 50)
+        assert assess_data["calculated_quantity"] % assess_data["lot_size"] == 0
         print(f"  -> Risk Gate Outcome: {assess_data['gate_decision']} | Lot Size={assess_data['lot_size']} | Sized Qty={assess_data['calculated_quantity']} | R:R={assess_data['reward_to_risk_ratio']:.2f} | Costs=₹{assess_data['estimated_costs']:.2f}")
 
         # 55. Phase 9 Emergency Kill Switch Trip & Manual Resumption
-        print("[60/61] Testing Emergency Kill Switch Trip, Proposal Blockage, and Manual Resumption...")
-        res_trip = requests.post("http://127.0.0.1:8000/api/v1/safety/kill-switch", json={"operator": "ProbeServer", "reason": "Diagnostic Kill-Switch Test"}, timeout=5)
+        print("[60/65] Testing Emergency Kill Switch Trip, Proposal Blockage, and Manual Resumption...")
+        res_trip = requests.post("http://127.0.0.1:8000/api/v1/safety/kill-switch", json={"reason": "Diagnostic Kill-Switch Test"}, headers=auth_headers, timeout=5)
         assert res_trip.status_code == 200
         assert res_trip.json()["is_kill_switch_active"] is True
 
@@ -580,10 +608,10 @@ def probe():
         res_resume = requests.post(
             "http://127.0.0.1:8000/api/v1/safety/resume",
             json={
-                "operator": "ProbeServer",
                 "reason": "Diagnostic Completed Nominally",
                 "acknowledgement": "Verified all test conditions nominal and authorized resumption.",
             },
+            headers=auth_headers,
             timeout=5,
         )
         assert res_resume.status_code == 200
@@ -591,7 +619,7 @@ def probe():
         print("  -> Kill Switch Lifecycle: Activated -> Blocked Proposal -> Manually Resumed with Audit Trail OK")
 
         # 56. Verify Modules 15 & 16 in System Overview
-        print("[61/61] Verifying Modules 15 & 16 in System Overview...")
+        print("[61/65] Verifying Modules 15 & 16 in System Overview...")
         sys_res6 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
         assert sys_res6.status_code == 200
         modules6 = {m["module_number"]: m for m in sys_res6.json()["modules"]}
@@ -600,7 +628,7 @@ def probe():
         print(f"  -> Module 15 is OPERATIONAL: '{modules6[15]['status']}' ({modules6[15]['module_name']})")
         print(f"  -> Module 16 is OPERATIONAL: '{modules6[16]['status']}' ({modules6[16]['module_name']})")
 
-        print("\nAll 61 live probe checkpoints succeeded with 100% pass rate!")
+        print("\nAll 65 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

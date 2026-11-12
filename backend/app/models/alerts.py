@@ -110,5 +110,22 @@ class NotificationDeliveryLog(Base):
     attempts = Column(Integer, default=1, nullable=False)
     payload_preview = Column(Text, nullable=False)
     error_message = Column(Text, nullable=True)
-    delivered_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=True)
+    delivered_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class SchedulerProcessLock(Base):
+    """
+    Database-backed distributed lock for background alert evaluations.
+    Guarantees only one worker process can execute scheduled market scans,
+    preventing duplicate execution across multiple processes/workers.
+    """
+
+    __tablename__ = "scheduler_process_locks"
+
+    lock_name = Column(String(50), primary_key=True)
+    holder_id = Column(String(100), nullable=False)
+    acquired_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    heartbeat_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+

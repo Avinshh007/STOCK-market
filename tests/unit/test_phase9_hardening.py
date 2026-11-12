@@ -335,10 +335,10 @@ def test_risk_concurrency_protection(db_session: Session):
     from unittest.mock import patch, MagicMock
     from backend.app.services.simulated_feed_service import simulated_feed
 
-    profile = RiskService.get_active_profile(db_session)
-    if profile:
-        profile.permitted_hours_start_utc = "00:00"
-        profile.permitted_hours_end_utc = "23:59"
+    prof_orm = db_session.query(RiskProfile).filter(RiskProfile.is_active == True).first()
+    if prof_orm:
+        prof_orm.permitted_hours_start_utc = "00:00"
+        prof_orm.permitted_hours_end_utc = "23:59"
         db_session.commit()
 
     proposal = HypotheticalTradeProposal(
@@ -369,7 +369,7 @@ def test_risk_concurrency_protection(db_session: Session):
 
         assert len(results) == 5
         # All threads successfully evaluated under atomic lock without deadlocks or corrupted counts
-        valid_decisions = ["APPROVED_FOR_PAPER_REVIEW", "BLOCKED_EXPOSURE_LIMIT", "BLOCKED_STALE_DATA"]
+        valid_decisions = ["APPROVED_FOR_PAPER_REVIEW", "BLOCKED_EXPOSURE_LIMIT", "BLOCKED_CONCURRENT_LIMIT_BREACH", "BLOCKED_STALE_DATA"]
         decisions = [r.gate_decision for r in results]
         assert all(d in valid_decisions for d in decisions)
     finally:
@@ -449,7 +449,8 @@ def test_notification_delivery_and_retry(db_session: Session):
 
     # External stub dispatch
     log2 = NotificationService.dispatch_alert_notification(db_session, alt, channel="TELEGRAM_STUB")
-    assert log2.status == "DELIVERED"
+    assert log2.status == "STUB_RECORDED"
+    assert log2.delivered_at is None
 
     # Seed a failed notification
     failed_log = NotificationDeliveryLog(
@@ -480,6 +481,17 @@ def test_notification_delivery_and_retry(db_session: Session):
 
 def test_scheduler_api_endpoints_and_auditing(client: TestClient, db_session: Session):
     """Verify /alerts/scheduler/status, pause, resume, and trigger endpoints."""
+    # 0. Authenticate operator
+    from backend.app.services.auth.operator_auth_service import OperatorAuthService
+    OperatorAuthService.seed_default_operator(db_session)
+    login_res = client.post(
+        "/api/v1/auth/operator/login",
+        json={"username": "admin", "password": "MarketAnalyzerAdmin2026!"},
+    )
+    assert login_res.status_code == 200
+    token = login_res.json()["token"]
+    auth_headers = {"Authorization": f"Bearer {token}"}
+
     # 1. GET /alerts/scheduler/status
     res_status = client.get("/api/v1/alerts/scheduler/status")
     assert res_status.status_code == 200
@@ -490,8 +502,8 @@ def test_scheduler_api_endpoints_and_auditing(client: TestClient, db_session: Se
     # 2. POST /alerts/scheduler/pause
     res_pause = client.post(
         "/api/v1/alerts/scheduler/pause",
-        json={"operator": "SecurityOfficer", "reason": "System Maintenance"},
-        headers={"X-Operator-ID": "SecurityOfficer"},
+        json={"operator": "admin", "reason": "System Maintenance"},
+        headers=auth_headers,
     )
     assert res_pause.status_code == 200
     assert res_pause.json()["is_paused"] is True
@@ -499,12 +511,13 @@ def test_scheduler_api_endpoints_and_auditing(client: TestClient, db_session: Se
     # Verify audit log was created
     audit = db_session.query(SystemAuditLog).filter(SystemAuditLog.event_type == "SCHEDULER_CONTROL").first()
     assert audit is not None
-    assert "SecurityOfficer" in audit.source
+    assert "admin" in audit.source
 
     # 3. POST /alerts/scheduler/resume
     res_resume = client.post(
         "/api/v1/alerts/scheduler/resume",
-        json={"operator": "SecurityOfficer", "reason": "Maintenance complete"},
+        json={"operator": "admin", "reason": "Maintenance complete"},
+        headers=auth_headers,
     )
     assert res_resume.status_code == 200
     assert res_resume.json()["is_paused"] is False
@@ -512,8 +525,9 @@ def test_scheduler_api_endpoints_and_auditing(client: TestClient, db_session: Se
     # 4. POST /alerts/scheduler/trigger
     res_trigger = client.post(
         "/api/v1/alerts/scheduler/trigger",
-        json={"force": True, "operator": "SecurityOfficer"},
+        json={"force": True, "operator": "admin"},
+        headers=auth_headers,
     )
     assert res_trigger.status_code == 200
     trig_data = res_trigger.json()
-    assert trig_data["status"] in ["COMPLETED", "SKIPPED_OVERLAPPING"]
+    assert trig_data["status"] in ["COMPLETED", "SKIPPED_OVERLAPPING", "SKIPPED_MULTI_PROCESS_LOCK"]

@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     # Redis Cache & Live State
     REDIS_URL: str = "redis://localhost:6379/0"
 
+    # Operator Authentication & Security (Module 16 & Admin Control)
+    OPERATOR_ADMIN_USERNAME: str = "admin"
+    OPERATOR_ADMIN_PASSWORD: str = "MarketAnalyzerAdmin2026!"
+    OPERATOR_SESSION_HOURS: int = 12
+
     # Upstox API Integration Credentials (Module 1)
     UPSTOX_API_KEY: str = ""
     UPSTOX_API_SECRET: str = ""

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, update
 
 KOLKATA_TZ = ZoneInfo("Asia/Kolkata")
 
@@ -254,13 +254,34 @@ class RiskService:
             assessment_uid = f"rsk_{uuid.uuid4().hex[:12]}"
             is_appr = (decision == "APPROVED_FOR_PAPER_REVIEW")
 
-            # Concurrency & Exposure Reservation: Atomically track usage on approval
+            # Concurrency & Multi-Process Exposure Reservation:
+            # Atomically conditional SQL UPDATE at database engine level.
             if is_appr:
-                usage.current_open_positions_count += 1
-                usage.current_total_exposure += sizing.notional_exposure
-                usage.updated_at = now
-                db.commit()
-                db.refresh(usage)
+                max_total_exposure = capital * (profile.max_total_exposure_pct / 100.0)
+                stmt = (
+                    update(RiskLimitUsage)
+                    .where(
+                        RiskLimitUsage.id == usage.id,
+                        RiskLimitUsage.current_open_positions_count < profile.max_open_positions,
+                        (RiskLimitUsage.current_total_exposure + sizing.notional_exposure) <= max_total_exposure,
+                    )
+                    .values(
+                        current_open_positions_count=RiskLimitUsage.current_open_positions_count + 1,
+                        current_total_exposure=RiskLimitUsage.current_total_exposure + sizing.notional_exposure,
+                        updated_at=now,
+                    )
+                )
+                res = db.execute(stmt)
+                if res.rowcount == 0:
+                    decision = "BLOCKED_CONCURRENT_LIMIT_BREACH"
+                    reasons.append(
+                        f"Atomic reservation rejected: Concurrent proposal limit reached on max positions ({profile.max_open_positions}) or exposure (₹{max_total_exposure:,.2f})."
+                    )
+                    is_appr = False
+                    db.rollback()
+                else:
+                    db.commit()
+                    db.refresh(usage)
 
             record = RiskAssessment(
                 assessment_id=assessment_uid,

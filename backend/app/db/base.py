@@ -39,6 +39,7 @@ from backend.app.models.alerts import (
     AlertEvent,
     AlertLifecycleLog,
     NotificationDeliveryLog,
+    SchedulerProcessLock,
 )
 from backend.app.models.risk import (
     RiskProfile,
@@ -47,6 +48,7 @@ from backend.app.models.risk import (
     SafetyControlState,
     KillSwitchEvent,
 )
+from backend.app.models.operator import OperatorUser, OperatorSession
 
 __all__ = [
     "Base",
@@ -86,9 +88,12 @@ __all__ = [
     "AlertEvent",
     "AlertLifecycleLog",
     "NotificationDeliveryLog",
+    "SchedulerProcessLock",
     "RiskProfile",
     "RiskAssessment",
     "RiskLimitUsage",
     "SafetyControlState",
     "KillSwitchEvent",
+    "OperatorUser",
+    "OperatorSession",
 ]

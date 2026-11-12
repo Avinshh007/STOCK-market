@@ -3,10 +3,12 @@ REST API endpoints for Safety Controls & Emergency Kill Switch (Module 16).
 """
 
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Header, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.security import get_current_operator
+from backend.app.models.operator import OperatorUser
 from backend.app.schemas.risk import (
     SafetyControlStatusResponse,
     SafetyControlUpdateRequest,
@@ -38,13 +40,10 @@ def get_safety_status(db: Session = Depends(get_db)) -> SafetyControlStatusRespo
 )
 def update_safety_controls(
     payload: SafetyControlUpdateRequest,
-    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
+    current_op: OperatorUser = Depends(get_current_operator),
     db: Session = Depends(get_db),
 ) -> SafetyControlStatusResponse:
-    operator = x_operator_id or payload.operator
-    if len(operator.strip()) < 3:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
-    payload.operator = operator
+    payload.operator = current_op.username
     return RiskService.update_safety_controls(db, payload)
 
 
@@ -57,13 +56,10 @@ def update_safety_controls(
 )
 def trip_kill_switch(
     payload: KillSwitchRequest,
-    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
+    current_op: OperatorUser = Depends(get_current_operator),
     db: Session = Depends(get_db),
 ) -> SafetyControlStatusResponse:
-    operator = x_operator_id or payload.operator
-    if len(operator.strip()) < 3:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
-    payload.operator = operator
+    payload.operator = current_op.username
     return RiskService.trip_kill_switch(db, payload)
 
 
@@ -76,13 +72,10 @@ def trip_kill_switch(
 )
 def resume_operations(
     payload: ResumeRequest,
-    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
+    current_op: OperatorUser = Depends(get_current_operator),
     db: Session = Depends(get_db),
 ) -> SafetyControlStatusResponse:
-    operator = x_operator_id or payload.operator
-    if len(operator.strip()) < 3:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
-    payload.operator = operator
+    payload.operator = current_op.username
     ok, msg, state = RiskService.resume_operations(db, payload)
     if not ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)

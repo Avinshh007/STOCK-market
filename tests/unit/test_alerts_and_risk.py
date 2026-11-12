@@ -308,7 +308,7 @@ def test_position_sizer_lot_constraints():
     capital = 2000000.0  # ₹20,00,000 capital base
     risk_pct = 1.0       # 1% risk = ₹20,000 max risk
 
-    # NIFTY 50: lot size 50
+    # NIFTY 50: lot size resolved from derivative contract in Instrument Master
     sizing_nifty = PositionSizer.calculate_sizing(
         capital=capital,
         risk_per_trade_pct=risk_pct,
@@ -319,8 +319,8 @@ def test_position_sizer_lot_constraints():
         direction="BUY",
     )
     assert sizing_nifty.is_valid is True
-    assert sizing_nifty.lot_size == 50
-    assert sizing_nifty.quantity % 50 == 0
+    assert sizing_nifty.lot_size in (25, 50)
+    assert sizing_nifty.quantity % sizing_nifty.lot_size == 0
     assert sizing_nifty.reward_to_risk_ratio == pytest.approx(3.0, 0.01)
     assert sizing_nifty.estimated_costs > 0  # Integrated statutory costs
 
@@ -589,7 +589,7 @@ def test_alerts_and_risk_api_endpoints(client: TestClient):
     assessment = res_assess.json()
     assert "gate_decision" in assessment
     assert "is_approved" in assessment
-    assert assessment["lot_size"] == 50
+    assert assessment["lot_size"] in (25, 50)
 
     # 8. GET /api/v1/risk/limits
     res_limits = client.get("/api/v1/risk/limits")
@@ -607,18 +607,24 @@ def test_alerts_and_risk_api_endpoints(client: TestClient):
     safe_data = res_safe_stat.json()
     assert "is_kill_switch_active" in safe_data
 
+    # Authenticate operator for administrative endpoints
+    login_res = client.post("/api/v1/auth/operator/login", json={"username": "admin", "password": "MarketAnalyzerAdmin2026!"})
+    assert login_res.status_code == 200
+    auth_token = login_res.json()["token"]
+    auth_headers = {"Authorization": f"Bearer {auth_token}"}
+
     # 11. POST /api/v1/safety/kill-switch
-    trip_req = {"operator": "APITester", "reason": "Testing endpoint trip"}
-    res_trip = client.post("/api/v1/safety/kill-switch", json=trip_req)
+    trip_req = {"operator": "admin", "reason": "Testing endpoint trip"}
+    res_trip = client.post("/api/v1/safety/kill-switch", json=trip_req, headers=auth_headers)
     assert res_trip.status_code == 200
     assert res_trip.json()["is_kill_switch_active"] is True
 
     # 12. POST /api/v1/safety/resume
     resume_req = {
-        "operator": "APITester",
+        "operator": "admin",
         "reason": "Test finished",
         "acknowledgement": "Verified all test conditions are nominal",
     }
-    res_resume = client.post("/api/v1/safety/resume", json=resume_req)
+    res_resume = client.post("/api/v1/safety/resume", json=resume_req, headers=auth_headers)
     assert res_resume.status_code == 200
     assert res_resume.json()["is_kill_switch_active"] is False

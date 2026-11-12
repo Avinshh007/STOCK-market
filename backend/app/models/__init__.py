@@ -30,6 +30,21 @@ from backend.app.models.backtest import (
     BacktestMetrics,
     PredictionEvaluation,
 )
+from backend.app.models.alerts import (
+    AlertRule,
+    AlertEvent,
+    AlertLifecycleLog,
+    NotificationDeliveryLog,
+    SchedulerProcessLock,
+)
+from backend.app.models.risk import (
+    RiskProfile,
+    RiskAssessment,
+    RiskLimitUsage,
+    SafetyControlState,
+    KillSwitchEvent,
+)
+from backend.app.models.operator import OperatorUser, OperatorSession
 
 __all__ = [
     "SystemAuditLog",
@@ -64,4 +79,16 @@ __all__ = [
     "BacktestTrade",
     "BacktestMetrics",
     "PredictionEvaluation",
+    "AlertRule",
+    "AlertEvent",
+    "AlertLifecycleLog",
+    "NotificationDeliveryLog",
+    "SchedulerProcessLock",
+    "RiskProfile",
+    "RiskAssessment",
+    "RiskLimitUsage",
+    "SafetyControlState",
+    "KillSwitchEvent",
+    "OperatorUser",
+    "OperatorSession",
 ]

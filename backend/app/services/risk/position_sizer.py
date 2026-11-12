@@ -10,6 +10,7 @@ from typing import Tuple, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
 
+from backend.app.core.database import SessionLocal
 from backend.app.services.backtest.cost_model import CostModelEngine, SEGMENT_TARIFFS
 from backend.app.schemas.backtest import CostModelConfig
 from backend.app.core.logging import app_logger
@@ -41,14 +42,6 @@ class PositionSizingResult:
 class PositionSizer:
     """Calculates risk-budgeted and lot-constrained position sizes."""
 
-    BASELINE_LOT_SIZES = {
-        "NIFTY 50": 50,
-        "BANK NIFTY": 15,
-        "FINNIFTY": 25,
-        "MIDCPNIFTY": 50,
-        "DEFAULT": 1,
-    }
-
     @classmethod
     def resolve_instrument_metadata(
         cls,
@@ -58,72 +51,122 @@ class PositionSizer:
     ) -> Dict[str, Any]:
         """
         Resolves authoritative instrument master metadata from SQLite database.
-        Returns dictionary containing lot_size, tick_size, freeze_quantity, expiry, etc.
+        Eliminates hardcoded lot-size dictionaries; derives tradable lot size,
+        tick size, freeze quantities, and contract expiries strictly from the database.
         """
-        if db is not None:
-            try:
-                from backend.app.models.instrument import Instrument
-                sym_clean = symbol.strip().upper()
+        session_created = False
+        active_db = db
+        if active_db is None:
+            active_db = SessionLocal()
+            session_created = True
 
-                # Match by tradingsymbol, underlying_symbol, instrument_key, or name
+        try:
+            from backend.app.models.instrument import Instrument
+            sym_clean = symbol.strip().upper()
+            now_utc = datetime.now(timezone.utc)
+
+            # 1. Direct match by tradingsymbol, instrument_key, or name
+            inst = (
+                active_db.query(Instrument)
+                .filter(
+                    or_(
+                        func.upper(Instrument.tradingsymbol) == sym_clean,
+                        func.upper(Instrument.instrument_key) == sym_clean,
+                        func.upper(Instrument.name) == sym_clean,
+                    )
+                )
+                .first()
+            )
+
+            # 2. Check alias or underlying mapping if direct match not found
+            if not inst:
+                # Strip spaces and benchmark labels like '50' for underlying lookup
+                underlying_candidate = sym_clean.replace(" 50", "").replace(" ", "")
                 inst = (
-                    db.query(Instrument)
+                    active_db.query(Instrument)
                     .filter(
                         or_(
-                            func.upper(Instrument.tradingsymbol) == sym_clean,
                             func.upper(Instrument.underlying_symbol) == sym_clean,
-                            func.upper(Instrument.instrument_key) == sym_clean,
-                            func.upper(Instrument.name) == sym_clean,
+                            func.upper(Instrument.underlying_symbol) == underlying_candidate,
                             func.upper(Instrument.name).like(f"%{sym_clean}%"),
                         )
                     )
                     .first()
                 )
 
-                if inst:
-                    lot = inst.lot_size if inst.lot_size and inst.lot_size > 0 else 1
-                    # If matched instrument is an underlying index with unit lot size,
-                    # resolve standard index derivative lot size for sizing calculations
-                    if inst.instrument_type == "INDEX" and lot == 1:
-                        for k, v in cls.BASELINE_LOT_SIZES.items():
-                            if k != "DEFAULT" and (k in sym_clean or k in inst.name.upper() or k in inst.tradingsymbol.upper()):
-                                lot = v
-                                break
+            if inst:
+                # If matched instrument is an underlying index (non-tradable spot benchmark),
+                # resolve its active tradable derivative contract to obtain exchange lot size.
+                if inst.instrument_type == "INDEX" or inst.asset_type == "INDEX":
+                    und_sym = inst.underlying_symbol or sym_clean.replace(" 50", "").replace(" ", "")
+                    deriv = (
+                        active_db.query(Instrument)
+                        .filter(
+                            Instrument.underlying_symbol == und_sym,
+                            Instrument.asset_type.in_(["FUTURE", "OPTION"]),
+                            or_(Instrument.expiry == None, Instrument.expiry >= now_utc),
+                        )
+                        .order_by(Instrument.expiry.asc())
+                        .first()
+                    )
+                    if deriv and deriv.lot_size and deriv.lot_size > 0:
+                        return {
+                            "found": True,
+                            "tradingsymbol": deriv.tradingsymbol,
+                            "lot_size": deriv.lot_size,
+                            "tick_size": deriv.tick_size if deriv.tick_size and deriv.tick_size > 0 else 0.05,
+                            "freeze_quantity": deriv.freeze_quantity,
+                            "instrument_type": deriv.instrument_type,
+                            "expiry": deriv.expiry,
+                            "source": "INSTRUMENT_MASTER_DERIVATIVE",
+                        }
+                    else:
+                        return {
+                            "found": False,
+                            "tradingsymbol": sym_clean,
+                            "lot_size": 1,
+                            "tick_size": 0.05,
+                            "freeze_quantity": None,
+                            "instrument_type": "INDEX",
+                            "expiry": None,
+                            "source": "REJECTED_MISSING_METADATA",
+                            "rejection_reason": f"No active tradable derivative contracts found in Instrument Master for index '{sym_clean}'.",
+                        }
 
-                    return {
-                        "found": True,
-                        "tradingsymbol": inst.tradingsymbol,
-                        "lot_size": lot,
-                        "tick_size": inst.tick_size if inst.tick_size and inst.tick_size > 0 else 0.05,
-                        "freeze_quantity": inst.freeze_quantity,
-                        "instrument_type": inst.instrument_type,
-                        "expiry": inst.expiry,
-                        "source": "INSTRUMENT_MASTER",
-                    }
-            except Exception as exc:
-                app_logger.warning("Error querying Instrument Master for '{}': {}", symbol, exc)
+                lot = inst.lot_size if inst.lot_size and inst.lot_size > 0 else 1
+                return {
+                    "found": True,
+                    "tradingsymbol": inst.tradingsymbol,
+                    "lot_size": lot,
+                    "tick_size": inst.tick_size if inst.tick_size and inst.tick_size > 0 else 0.05,
+                    "freeze_quantity": inst.freeze_quantity,
+                    "instrument_type": inst.instrument_type,
+                    "expiry": inst.expiry,
+                    "source": "INSTRUMENT_MASTER",
+                }
 
-        # Baseline fallback
-        lot = 1
-        for k, v in cls.BASELINE_LOT_SIZES.items():
-            if k != "DEFAULT" and k in symbol.upper():
-                lot = v
-                break
+        except Exception as exc:
+            app_logger.warning("Error querying Instrument Master for '{}': {}", symbol, exc)
+        finally:
+            if session_created and active_db is not None:
+                active_db.close()
 
+        # Reject without hardcoded guesswork
         return {
             "found": False,
             "tradingsymbol": symbol,
-            "lot_size": lot,
+            "lot_size": 1,
             "tick_size": 0.05,
-            "freeze_quantity": 1800 if "NIFTY" in symbol.upper() else None,
-            "instrument_type": "INDEX" if "NIFTY" in symbol.upper() else "EQUITY",
+            "freeze_quantity": None,
+            "instrument_type": "UNKNOWN",
             "expiry": None,
-            "source": "FALLBACK_REGISTRY",
+            "source": "REJECTED_MISSING_METADATA",
+            "rejection_reason": f"Authoritative instrument metadata not found for '{symbol}' in Instrument Master.",
         }
 
     @classmethod
     def get_lot_size(cls, symbol: str, segment: Optional[str] = None, db: Optional[Session] = None) -> int:
-        """Determines exchange lot size using authoritative Instrument Master if available."""
+        """Determines exchange lot size using authoritative Instrument Master."""
         meta = cls.resolve_instrument_metadata(symbol=symbol, db=db, segment=segment)
         return meta["lot_size"]
 
@@ -145,16 +188,24 @@ class PositionSizer:
         """
         Calculates optimal quantity conforming to lot constraints, tick size, freeze limits,
         contract expiry, and statutory risk charges.
+        Rejects proposals if authoritative instrument metadata cannot be resolved from database.
         """
         meta = cls.resolve_instrument_metadata(symbol=symbol, db=db, segment=segment)
 
-        # 1. Require Instrument Master Check
-        if require_instrument_master and not meta["found"]:
+        # 1. Require Instrument Master Check (Always strictly enforced)
+        if not meta["found"]:
             return PositionSizingResult(
-                quantity=0, lot_size=1, num_lots=0, risk_amount=0.0,
-                max_monetary_loss=0.0, notional_exposure=0.0, reward_to_risk_ratio=0.0,
-                estimated_costs=0.0, estimated_slippage=0.0, is_valid=False,
-                rejection_reason=f"Authoritative instrument metadata not found for '{symbol}' in Instrument Master.",
+                quantity=0,
+                lot_size=1,
+                num_lots=0,
+                risk_amount=0.0,
+                max_monetary_loss=0.0,
+                notional_exposure=0.0,
+                reward_to_risk_ratio=0.0,
+                estimated_costs=0.0,
+                estimated_slippage=0.0,
+                is_valid=False,
+                rejection_reason=meta.get("rejection_reason") or f"Authoritative instrument metadata not found for '{symbol}' in Instrument Master.",
                 metadata_source="REJECTED_MISSING_METADATA",
             )
 

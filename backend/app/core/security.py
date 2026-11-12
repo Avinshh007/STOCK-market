@@ -45,3 +45,66 @@ def mask_token(token: Optional[str]) -> str:
     if len(token_str) <= 10:
         return "********"
     return f"{token_str[:6]}...{token_str[-4:]}"
+
+
+# =========================================================================
+# OPERATOR AUTHENTICATION & ACCESS CONTROL DEPENDENCIES
+# =========================================================================
+
+from typing import List, Callable
+from fastapi import Depends, HTTPException, Header, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy.orm import Session
+from backend.app.core.database import get_db
+from backend.app.models.operator import OperatorUser
+from backend.app.services.auth.operator_auth_service import OperatorAuthService
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_current_operator(
+    db: Session = Depends(get_db),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    x_operator_token: Optional[str] = Header(None, alias="X-Operator-Token"),
+) -> OperatorUser:
+    """
+    Validates operator session token provided via Bearer Authorization header
+    or X-Operator-Token header.
+    Rejects unauthorized requests with HTTP 401.
+    Never accepts forged or unauthenticated identity claims.
+    """
+    token = None
+    if credentials and credentials.scheme.lower() == "bearer" and credentials.credentials:
+        token = credentials.credentials.strip()
+    elif x_operator_token and x_operator_token.strip():
+        token = x_operator_token.strip()
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized: Valid operator authentication token required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    operator = OperatorAuthService.verify_session_token(db=db, token=token)
+    if not operator:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized: Session token is invalid, expired, or revoked.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return operator
+
+
+def require_operator_role(allowed_roles: List[str]) -> Callable:
+    """Dependency factory restricting endpoint access to specific operator roles."""
+    def role_checker(operator: OperatorUser = Depends(get_current_operator)) -> OperatorUser:
+        if operator.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Forbidden: Operator role '{operator.role}' does not have required permissions ({allowed_roles}).",
+            )
+        return operator
+    return role_checker
+

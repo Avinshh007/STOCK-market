@@ -47,10 +47,13 @@ class NotificationService:
 
         status = "DELIVERED"
         err_msg = None
+        delivered_at = None
 
         try:
             if channel in ["IN_APP", "CONSOLE"]:
-                # In-app logging
+                # Operational in-app channels: confirmed delivered
+                status = "DELIVERED"
+                delivered_at = datetime.now(timezone.utc)
                 app_logger.info(
                     "🚨 [{}] {} Alert: {} on {} @ ₹{:.2f} | {}",
                     channel,
@@ -61,12 +64,15 @@ class NotificationService:
                     alert.trigger_description,
                 )
             elif channel in ["WEBHOOK_STUB", "TELEGRAM_STUB"]:
-                # External dispatch stub (persisted and marked DELIVERED)
-                app_logger.info("External notification stub dispatched to {}: {}", channel, alert.alert_id)
+                # External dispatch stub (persisted without claiming false external delivery)
+                status = "STUB_RECORDED"
+                delivered_at = None
+                app_logger.info("External notification stub recorded for {}: {}", channel, alert.alert_id)
             else:
                 raise ValueError(f"Unsupported notification channel: {channel}")
         except Exception as exc:
             status = "FAILED"
+            delivered_at = None
             err_msg = str(exc)
             app_logger.error("Failed to dispatch alert notification: {}", exc)
 
@@ -78,7 +84,7 @@ class NotificationService:
             attempts=1,
             payload_preview=payload_str[:500],
             error_message=err_msg,
-            delivered_at=datetime.now(timezone.utc) if status == "DELIVERED" else None,
+            delivered_at=delivered_at,
             created_at=datetime.now(timezone.utc),
         )
         db.add(log_entry)
@@ -114,8 +120,12 @@ class NotificationService:
             try:
                 # Retry delivery
                 app_logger.info("Retrying delivery log {} (attempt {})", log.id, log.attempts)
-                log.status = "DELIVERED"
-                log.delivered_at = datetime.now(timezone.utc)
+                if log.channel in ["WEBHOOK_STUB", "TELEGRAM_STUB"]:
+                    log.status = "STUB_RECORDED"
+                    log.delivered_at = None
+                else:
+                    log.status = "DELIVERED"
+                    log.delivered_at = datetime.now(timezone.utc)
                 log.error_message = None
                 succeeded_count += 1
             except Exception as exc:

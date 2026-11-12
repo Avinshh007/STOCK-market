@@ -29,6 +29,8 @@ from backend.app.schemas.alerts import (
 from backend.app.services.alerts.alert_service import AlertService
 from backend.app.services.alerts.alert_scheduler_service import alert_scheduler
 from backend.app.models.system import SystemAuditLog
+from backend.app.models.operator import OperatorUser
+from backend.app.core.security import get_current_operator
 
 router = APIRouter(prefix="/alerts", tags=["Module 15 - Alerts & Opportunity Engine"])
 
@@ -166,12 +168,10 @@ def get_scheduler_status() -> AlertSchedulerStatusResponse:
 )
 def pause_scheduler(
     payload: SchedulerControlRequest = SchedulerControlRequest(),
-    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
+    current_op: OperatorUser = Depends(get_current_operator),
     db: Session = Depends(get_db),
 ) -> AlertSchedulerStatusResponse:
-    operator = x_operator_id or payload.operator
-    if len(operator.strip()) < 3:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
+    operator = current_op.username
 
     try:
         alert_scheduler.pause_scheduler(operator=operator)
@@ -200,12 +200,10 @@ def pause_scheduler(
 )
 def resume_scheduler(
     payload: SchedulerControlRequest = SchedulerControlRequest(),
-    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
+    current_op: OperatorUser = Depends(get_current_operator),
     db: Session = Depends(get_db),
 ) -> AlertSchedulerStatusResponse:
-    operator = x_operator_id or payload.operator
-    if len(operator.strip()) < 3:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
+    operator = current_op.username
 
     try:
         alert_scheduler.resume_scheduler(operator=operator)
@@ -234,12 +232,10 @@ def resume_scheduler(
 )
 def trigger_scheduler_scan(
     payload: SchedulerTriggerRequest = SchedulerTriggerRequest(),
-    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
+    current_op: OperatorUser = Depends(get_current_operator),
     db: Session = Depends(get_db),
 ) -> SchedulerTriggerResponse:
-    operator = x_operator_id or payload.operator
-    if len(operator.strip()) < 3:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
+    operator = current_op.username
 
     res = alert_scheduler.trigger_now(db=db, force=payload.force, operator=operator)
 

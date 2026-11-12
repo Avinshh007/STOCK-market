@@ -21,6 +21,7 @@ from backend.app.services.market_bias.bias_service import MarketBiasService
 from backend.app.services.backtest.backtest_service import BacktestService
 from backend.app.services.alerts.alert_service import AlertService
 from backend.app.services.risk.risk_service import RiskService
+from backend.app.services.auth.operator_auth_service import OperatorAuthService
 
 # Test SQLite in-memory database URL
 TEST_DATABASE_URL = "sqlite:///:memory:"
@@ -51,6 +52,7 @@ def setup_test_db():
     BacktestService.seed_backtest_if_empty(db)
     AlertService.seed_alerts_if_empty(db)
     RiskService.seed_risk_if_empty(db)
+    OperatorAuthService.seed_default_operator(db)
     db.close()
     yield
     Base.metadata.drop_all(bind=test_engine)

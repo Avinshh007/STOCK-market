@@ -164,6 +164,66 @@ SAMPLE_BASELINE_INSTRUMENTS = [
         "lot_size": 25,
         "underlying_symbol": "NIFTY",
     },
+    {
+        "instrument_key": "NSE_FO|51001",
+        "exchange_token": "51001",
+        "tradingsymbol": "BANKNIFTY24DECFUT",
+        "name": "BANK NIFTY DECEMBER FUTURE",
+        "exchange": "NSE",
+        "segment": "NSE_FO",
+        "instrument_type": "FUTIDX",
+        "asset_type": "FUTURE",
+        "expiry": datetime(2026, 12, 31, 15, 30, tzinfo=timezone.utc),
+        "strike": None,
+        "tick_size": 0.05,
+        "lot_size": 15,
+        "underlying_symbol": "BANKNIFTY",
+    },
+    {
+        "instrument_key": "NSE_FO|52177",
+        "exchange_token": "52177",
+        "tradingsymbol": "BANKNIFTY24DEC50000CE",
+        "name": "BANK NIFTY 50000 CALL",
+        "exchange": "NSE",
+        "segment": "NSE_FO",
+        "instrument_type": "OPTIDX",
+        "asset_type": "OPTION",
+        "expiry": datetime(2026, 12, 31, 15, 30, tzinfo=timezone.utc),
+        "strike": 50000.0,
+        "tick_size": 0.05,
+        "lot_size": 15,
+        "underlying_symbol": "BANKNIFTY",
+    },
+    {
+        "instrument_key": "NSE_INDEX|Nifty Fin Services",
+        "exchange_token": "26",
+        "tradingsymbol": "FINNIFTY",
+        "name": "Nifty Financial Services Index",
+        "exchange": "NSE",
+        "segment": "NSE_INDEX",
+        "instrument_type": "INDEX",
+        "asset_type": "INDEX",
+        "expiry": None,
+        "strike": None,
+        "tick_size": 0.05,
+        "lot_size": 1,
+        "underlying_symbol": "FINNIFTY",
+    },
+    {
+        "instrument_key": "NSE_FO|51002",
+        "exchange_token": "51002",
+        "tradingsymbol": "FINNIFTY24DECFUT",
+        "name": "FINNIFTY DECEMBER FUTURE",
+        "exchange": "NSE",
+        "segment": "NSE_FO",
+        "instrument_type": "FUTIDX",
+        "asset_type": "FUTURE",
+        "expiry": datetime(2026, 12, 31, 15, 30, tzinfo=timezone.utc),
+        "strike": None,
+        "tick_size": 0.05,
+        "lot_size": 25,
+        "underlying_symbol": "FINNIFTY",
+    },
 ]
 
 
@@ -234,11 +294,12 @@ class InstrumentService:
 
     @classmethod
     def seed_baseline_if_empty(cls, db: Session) -> None:
-        """Seeds baseline equity, index, and derivative instruments if database is empty."""
-        count = db.query(Instrument).count()
-        if count == 0:
-            app_logger.info("Seeding baseline instruments into database...")
-            cls.batch_upsert_instruments(db, SAMPLE_BASELINE_INSTRUMENTS, source_url="local://baseline")
+        """Seeds baseline equity, index, and derivative instruments if database is empty or missing them."""
+        existing_keys = set(k[0] for k in db.query(Instrument.instrument_key).all())
+        missing = [r for r in SAMPLE_BASELINE_INSTRUMENTS if r["instrument_key"] not in existing_keys]
+        if missing:
+            app_logger.info("Upserting {} baseline instruments into database...", len(missing))
+            cls.batch_upsert_instruments(db, missing, source_url="local://baseline")
             app_logger.info("Baseline instruments seeded successfully.")
 
     @classmethod

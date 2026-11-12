@@ -20,6 +20,7 @@ from backend.app.services.market_bias.bias_service import MarketBiasService
 from backend.app.services.backtest.backtest_service import BacktestService
 from backend.app.services.alerts.alert_service import AlertService
 from backend.app.services.risk.risk_service import RiskService
+from backend.app.services.auth.operator_auth_service import OperatorAuthService
 from backend.app.models.system import SystemAuditLog
 
 
@@ -139,6 +140,7 @@ def init_database() -> None:
         BacktestService.seed_backtest_if_empty(db)
         AlertService.seed_alerts_if_empty(db)
         RiskService.seed_risk_if_empty(db)
+        OperatorAuthService.seed_default_operator(db)
 
         # Log startup audit event
         audit = SystemAuditLog(
