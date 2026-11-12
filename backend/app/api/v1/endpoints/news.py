@@ -1,11 +1,12 @@
 """
 News Intelligence & Financial Sentiment REST endpoints.
 Provides financial news ingestion, sentiment analysis, entity extraction,
-Market News Sentiment Index, and corporate/macroeconomic event detection.
+Market News Sentiment Index, cross-publisher event grouping, impact horizon analysis,
+and system operational telemetry.
 """
 
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query, Path, status
 from sqlalchemy.orm import Session
 
@@ -21,9 +22,27 @@ from backend.app.schemas.news import (
     EventListResponse,
     MarketSentimentSummaryResponse,
     NewsSyncResponse,
+    NewsSystemStatusResponse,
+    EntityIntelligenceResponse,
+    ImpactAnalysisResponse,
+    NewsDigestResponse,
+    SyncLogsResponse,
 )
 
 router = APIRouter(prefix="/news", tags=["News Intelligence & Sentiment Analysis"])
+
+
+@router.get(
+    "/status",
+    response_model=NewsSystemStatusResponse,
+    status_code=status.HTTP_200_OK,
+    summary="News Intelligence System Status",
+    description="Returns detailed health, connectivity verification, HTTP status codes, and licensing classification across all 20 sources.",
+)
+def get_news_system_status(
+    db: Session = Depends(get_db),
+) -> NewsSystemStatusResponse:
+    return NewsService.get_news_status(db=db)
 
 
 @router.get(
@@ -78,7 +97,7 @@ def sync_news_feeds(
             new_articles_ingested=count,
             total_articles_in_db=total,
             errors=[err] if err else [],
-            timestamp=datetime.now(),
+            timestamp=datetime.now(timezone.utc),
         )
     return NewsService.sync_all_enabled_sources(db=db)
 
@@ -112,6 +131,62 @@ def get_news_articles(
         impact_rating=impact_rating,
         min_sentiment=min_sentiment,
     )
+
+
+@router.get(
+    "/entities",
+    response_model=EntityIntelligenceResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Entity Intelligence and Sentiment Aggregation",
+    description="Returns aggregated sentiment, mention counts, and latest headlines for all detected market symbols and indices.",
+)
+def get_entities_intelligence(
+    db: Session = Depends(get_db),
+) -> EntityIntelligenceResponse:
+    return NewsService.get_entities(db=db)
+
+
+@router.get(
+    "/impact",
+    response_model=ImpactAnalysisResponse,
+    status_code=status.HTTP_200_OK,
+    summary="News Impact Horizon Analysis",
+    description="Segments news articles by transmission duration: Immediate Intraday, Short-Term Days, and Structural Weeks.",
+)
+def get_impact_analysis(
+    time_window_hours: int = Query(48, ge=1, le=168, description="Analysis window in hours"),
+    db: Session = Depends(get_db),
+) -> ImpactAnalysisResponse:
+    return NewsService.get_impact_analysis(db=db, time_window_hours=time_window_hours)
+
+
+@router.get(
+    "/digest",
+    response_model=NewsDigestResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Executive News Digest",
+    description="Generates executive briefing with sentiment index, breaking stories, cross-publisher event groups, and AI synthesis.",
+)
+def get_news_digest(
+    time_window_hours: int = Query(24, ge=1, le=168, description="Digest window in hours"),
+    db: Session = Depends(get_db),
+) -> NewsDigestResponse:
+    return NewsService.get_news_digest(db=db, time_window_hours=time_window_hours)
+
+
+@router.get(
+    "/sync-logs",
+    response_model=SyncLogsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Feed Synchronization Audit Logs",
+    description="Returns paginated audit trail of intelligence feed sync runs including latency and HTTP status codes.",
+)
+def get_sync_logs(
+    page: int = Query(1, ge=1, description="Page number"),
+    page_size: int = Query(20, ge=1, le=100, description="Items per page"),
+    db: Session = Depends(get_db),
+) -> SyncLogsResponse:
+    return NewsService.get_sync_logs(db=db, page=page, page_size=page_size)
 
 
 @router.get(

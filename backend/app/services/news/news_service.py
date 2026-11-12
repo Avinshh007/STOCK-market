@@ -1,7 +1,8 @@
 """
 Master News Intelligence Orchestrator Service.
-Coordinates RSS and official API ingestion, deduplication, sentiment analysis,
-persistence, Market Sentiment Index generation, and Module 9 telemetry updates.
+Coordinates RSS and official API ingestion, deduplication, contextual sentiment analysis,
+cross-publisher event grouping, persistence, Market Sentiment Index generation,
+source verification telemetry, and Module 9 telemetry updates.
 """
 
 import hashlib
@@ -12,12 +13,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 
 from backend.app.models.intelligence import IntelligenceSource
-from backend.app.models.news import NewsArticle, MarketEvent
+from backend.app.models.news import NewsArticle, MarketEvent, SourceSyncLog
 from backend.app.models.system import ModuleStatus
 from backend.app.services.news.provider_base import NewsItem
 from backend.app.services.news.rss_provider import RSSNewsProvider
 from backend.app.services.news.fixtures import SAMPLE_NEWS_FIXTURES
 from backend.app.services.news.sentiment_service import SentimentService
+from backend.app.services.news.event_grouping_service import EventGroupingService
 from backend.app.schemas.news import (
     NewsArticleSchema,
     NewsArticleListResponse,
@@ -27,6 +29,15 @@ from backend.app.schemas.news import (
     CategorySentimentItem,
     MarketSentimentSummaryResponse,
     NewsSyncResponse,
+    SourceStatusDetail,
+    NewsSystemStatusResponse,
+    EntityIntelligenceItem,
+    EntityIntelligenceResponse,
+    ImpactAnalysisResponse,
+    EventGroupSummary,
+    NewsDigestResponse,
+    SourceSyncLogSchema,
+    SyncLogsResponse,
 )
 from backend.app.core.logging import app_logger
 
@@ -53,8 +64,9 @@ class NewsService:
     @classmethod
     def ingest_news_items(cls, db: Session, items: List[NewsItem]) -> int:
         """
-        Processes and persists a list of NewsItems with sentiment scoring,
-        entity extraction, and duplicate rejection.
+        Processes and persists a list of NewsItems with contextual sentiment scoring,
+        entity extraction, importance scoring, impact horizons, and duplicate rejection.
+        Automatically triggers cross-publisher event grouping upon completion.
         """
         ingested_count = 0
         for item in items:
@@ -63,7 +75,7 @@ class NewsService:
             if exists:
                 continue
 
-            # Analyze sentiment and tag entities
+            # Analyze contextual sentiment and tag entities
             analysis = SentimentService.analyze_text(item.title, item.summary)
 
             article = NewsArticle(
@@ -80,9 +92,14 @@ class NewsService:
                 sentiment_label=analysis["sentiment_label"],
                 confidence=analysis["confidence"],
                 impact_rating=analysis["impact_rating"],
+                sentiment_reasoning=analysis.get("sentiment_reasoning"),
+                is_mixed_sentiment=analysis.get("is_mixed_sentiment", False),
                 primary_entity=analysis["primary_entity"],
                 tagged_entities=json.dumps(analysis["tagged_entities"]),
                 event_category=analysis["event_category"],
+                importance_score=analysis.get("importance_score", 5.0),
+                impact_horizon=analysis.get("impact_horizon", "IMMEDIATE_INTRADAY"),
+                impact_explanation=analysis.get("impact_explanation"),
                 is_simulated=item.is_simulated,
                 raw_metadata=json.dumps(item.raw_data or {}),
             )
@@ -97,6 +114,7 @@ class NewsService:
                     market_evt = MarketEvent(
                         event_id=evt_id,
                         event_type=f"{analysis['event_category']}_EVENT",
+                        event_nature=analysis.get("event_nature", "SCHEDULED"),
                         headline=item.title,
                         description=item.summary,
                         impact_level="HIGH" if analysis["impact_rating"] == "HIGH" else "MODERATE",
@@ -104,13 +122,21 @@ class NewsService:
                         affected_tickers=json.dumps(analysis["tagged_entities"]),
                         event_timestamp=item.published_at,
                         source=item.source_name,
+                        importance_score=analysis.get("importance_score", 5.0),
+                        impact_horizon=analysis.get("impact_horizon", "SHORT_TERM_DAYS"),
+                        confidence=analysis.get("confidence", 0.8),
+                        explanation=analysis.get("impact_explanation"),
                         is_simulated=item.is_simulated,
                     )
                     db.add(market_evt)
 
         db.commit()
+
+        # Run cross-publisher event clustering if new stories arrived
         if ingested_count > 0:
+            EventGroupingService.group_recent_articles(db)
             cls._update_module_status(db, f"Ingested {ingested_count} articles across feeds")
+
         return ingested_count
 
     @classmethod
@@ -128,7 +154,7 @@ class NewsService:
 
     @classmethod
     def sync_source(cls, db: Session, source_id: int) -> Tuple[int, Optional[str]]:
-        """Syncs an individual intelligence source by ID."""
+        """Syncs an individual intelligence source by ID and records telemetry audit log."""
         src = db.query(IntelligenceSource).filter(IntelligenceSource.id == source_id).first()
         if not src:
             return 0, f"Source ID {source_id} not found"
@@ -136,11 +162,27 @@ class NewsService:
         if not src.is_enabled:
             return 0, f"Source '{src.source_name}' is disabled"
 
+        now = datetime.now(timezone.utc)
+
+        # Handle non-RSS sources (licensed feeds or auth-required services)
         if src.access_method != "RSS" or not src.endpoint_or_feed_url:
-            # Non-RSS sources (e.g. licensed feeds) record heartbeat without external request
-            src.last_sync_attempt = datetime.now(timezone.utc)
-            src.last_successful_sync = datetime.now(timezone.utc)
+            src.last_sync_attempt = now
             src.health_status = "IDLE" if src.operational_status != "OPERATIONAL" else "HEALTHY"
+            status_label = "PENDING_LICENSE" if src.operational_status == "PENDING_LICENSE" else "AUTH_REQUIRED"
+
+            sync_log = SourceSyncLog(
+                source_id=src.id,
+                source_name=src.source_name,
+                sync_timestamp=now,
+                status=status_label,
+                http_status=None,
+                articles_fetched=0,
+                articles_ingested=0,
+                duration_ms=0.0,
+                error_message=src.license_notes or f"Requires credentials: {src.auth_type}",
+                endpoint_url=src.endpoint_or_feed_url,
+            )
+            db.add(sync_log)
             db.commit()
             return 0, None
 
@@ -150,26 +192,44 @@ class NewsService:
             feed_url=src.endpoint_or_feed_url,
         )
 
-        src.last_sync_attempt = datetime.now(timezone.utc)
-        items = provider.fetch_news(limit=25)
+        src.last_sync_attempt = now
+        items, http_status, error_msg, duration_ms = provider.fetch_news_with_telemetry(limit=25)
+        new_count = 0
 
         if items:
             new_count = cls.ingest_news_items(db, items)
             src.articles_count = (src.articles_count or 0) + new_count
-            src.last_successful_sync = datetime.now(timezone.utc)
+            src.last_successful_sync = now
             src.health_status = "HEALTHY"
             src.last_error_message = None
-            db.commit()
-            return new_count, None
+            log_status = "SUCCESS"
         else:
-            # Check health
-            health = provider.health_check()
-            src.health_status = health["status"]
-            src.last_error_message = health["error"]
-            if health["status"] == "ERROR":
+            if http_status and http_status == 200:
+                log_status = "SUCCESS"
+                src.health_status = "HEALTHY"
+                src.last_successful_sync = now
+            else:
+                log_status = "ERROR"
+                src.health_status = "ERROR"
                 src.error_count = (src.error_count or 0) + 1
-            db.commit()
-            return 0, health["error"]
+                src.last_error_message = error_msg or f"HTTP {http_status}"
+
+        sync_log = SourceSyncLog(
+            source_id=src.id,
+            source_name=src.source_name,
+            sync_timestamp=now,
+            status=log_status,
+            http_status=http_status,
+            articles_fetched=len(items),
+            articles_ingested=new_count,
+            duration_ms=duration_ms,
+            error_message=error_msg,
+            endpoint_url=src.endpoint_or_feed_url,
+        )
+        db.add(sync_log)
+        db.commit()
+
+        return new_count, error_msg
 
     @classmethod
     def sync_all_enabled_sources(cls, db: Session, fallback_to_fixtures_if_offline: bool = True) -> NewsSyncResponse:
@@ -254,7 +314,6 @@ class NewsService:
         )
 
         has_simulated = any(a.is_simulated for a in articles)
-
         cls._update_module_status(db, f"Query returned {len(articles)} articles")
 
         return NewsArticleListResponse(
@@ -285,7 +344,6 @@ class NewsService:
         articles = db.query(NewsArticle).filter(NewsArticle.published_at >= cutoff).all()
 
         if not articles:
-            # Fall back to all articles if none within strict cutoff
             articles = db.query(NewsArticle).order_by(desc(NewsArticle.published_at)).limit(50).all()
 
         total = len(articles)
@@ -315,8 +373,6 @@ class NewsService:
         bear_pct = round((bearish_cnt / total) * 100.0, 1)
         neut_pct = round((neutral_cnt / total) * 100.0, 1)
 
-        # Composite Market Sentiment Index (-100.0 to +100.0)
-        # Weighted by sentiment score and confidence
         weighted_sum = sum(a.sentiment_score * a.confidence for a in articles)
         confidence_sum = sum(a.confidence for a in articles) or 1.0
         avg_score = weighted_sum / confidence_sum
@@ -360,7 +416,6 @@ class NewsService:
                 )
             )
 
-        # Sort tickers
         top_bullish = sorted([t for t in ticker_items if t.avg_sentiment_score > 0], key=lambda x: -x.avg_sentiment_score)[:5]
         top_bearish = sorted([t for t in ticker_items if t.avg_sentiment_score < 0], key=lambda x: x.avg_sentiment_score)[:5]
 
@@ -391,7 +446,7 @@ class NewsService:
 
         # Claude AI synthesis if configured
         headlines = [a.title for a in articles[:10]]
-        ai_summary = SentimentService.synthesize_with_claude_ai(headlines)
+        ai_summary, ai_metadata = SentimentService.synthesize_with_metadata(headlines)
 
         cls._update_module_status(db, f"Sentiment Index: {sentiment_index:+.1f} ({verdict})")
 
@@ -409,6 +464,7 @@ class NewsService:
             category_breakdown=cat_items,
             recent_events_count=events_count,
             ai_summary=ai_summary,
+            ai_metadata=ai_metadata,
             is_simulated=any(a.is_simulated for a in articles),
             timestamp=datetime.now(timezone.utc),
         )
@@ -421,5 +477,255 @@ class NewsService:
         return EventListResponse(
             total_events=len(events),
             events=[MarketEventSchema.model_validate(e) for e in events],
+            timestamp=datetime.now(timezone.utc),
+        )
+
+    # --- Phase 5.1 New Orchestration Methods ---
+
+    @classmethod
+    def get_news_status(cls, db: Session) -> NewsSystemStatusResponse:
+        """
+        Audits all 20 registered intelligence sources, checking connectivity,
+        HTTP status codes, licensing requirements, and operational classifications.
+        """
+        sources = db.query(IntelligenceSource).all()
+        status_details: List[SourceStatusDetail] = []
+
+        op_cnt = 0
+        license_cnt = 0
+        auth_cnt = 0
+        unavail_cnt = 0
+        reg_cnt = 0
+
+        for s in sources:
+            latest_log = (
+                db.query(SourceSyncLog)
+                .filter(SourceSyncLog.source_id == s.id)
+                .order_by(desc(SourceSyncLog.sync_timestamp))
+                .first()
+            )
+            http_code = latest_log.http_status if latest_log else None
+            last_err = latest_log.error_message if latest_log else s.last_error_message
+
+            auth_type_str = (s.auth_type or "").lower()
+            license_str = (s.license_notes or "").lower()
+
+            if s.auth_required:
+                if "license" in auth_type_str or "license" in license_str or s.operational_status == "PENDING_LICENSE":
+                    classification = "PENDING_LICENSE"
+                    license_cnt += 1
+                else:
+                    classification = "AUTH_REQUIRED"
+                    auth_cnt += 1
+            elif s.health_status == "ERROR":
+                classification = "TEMPORARILY_UNAVAILABLE"
+                unavail_cnt += 1
+            elif s.operational_status == "OPERATIONAL" or s.health_status in ("HEALTHY", "DEGRADED"):
+                classification = "OPERATIONAL"
+                op_cnt += 1
+            else:
+                classification = "REGISTRY_ONLY"
+                reg_cnt += 1
+
+            connected = bool(s.health_status == "HEALTHY" or s.last_successful_sync is not None)
+
+            status_details.append(
+                SourceStatusDetail(
+                    id=s.id,
+                    source_name=s.source_name,
+                    category=s.category,
+                    access_method=s.access_method,
+                    endpoint_url=s.endpoint_or_feed_url,
+                    is_enabled=s.is_enabled,
+                    operational_classification=classification,
+                    health_status=s.health_status or "IDLE",
+                    http_status=http_code,
+                    auth_required=s.auth_required,
+                    auth_type=s.auth_type or "None",
+                    license_notes=s.license_notes,
+                    sync_interval_minutes=s.sync_interval_minutes,
+                    last_successful_sync=s.last_successful_sync,
+                    last_error=last_err,
+                    articles_collected=s.articles_count or 0,
+                    connectivity_verified=connected,
+                )
+            )
+
+        system_status = "operational" if op_cnt > 0 else "degraded"
+
+        return NewsSystemStatusResponse(
+            module_number=9,
+            module_name="News intelligence",
+            system_status=system_status,
+            total_sources=len(sources),
+            operational_sources_count=op_cnt,
+            pending_license_count=license_cnt,
+            auth_required_count=auth_cnt,
+            temporarily_unavailable_count=unavail_cnt,
+            registry_only_count=reg_cnt,
+            sources=status_details,
+            timestamp=datetime.now(timezone.utc),
+        )
+
+    @classmethod
+    def get_entities(cls, db: Session) -> EntityIntelligenceResponse:
+        """Tracks coverage, sentiment polarity, and latest catalysts for all detected tickers."""
+        articles = db.query(NewsArticle).order_by(desc(NewsArticle.published_at)).limit(300).all()
+        events = db.query(MarketEvent).order_by(desc(MarketEvent.event_timestamp)).limit(50).all()
+
+        ticker_map: Dict[str, List[NewsArticle]] = {}
+        for a in articles:
+            if a.tagged_entities:
+                try:
+                    ents = json.loads(a.tagged_entities)
+                    for e in ents:
+                        ticker_map.setdefault(e, []).append(a)
+                except Exception:
+                    pass
+
+        items: List[EntityIntelligenceItem] = []
+        for ticker, t_arts in ticker_map.items():
+            count = len(t_arts)
+            bull = sum(1 for x in t_arts if x.sentiment_label == "BULLISH")
+            bear = sum(1 for x in t_arts if x.sentiment_label == "BEARISH")
+            neut = sum(1 for x in t_arts if x.sentiment_label == "NEUTRAL")
+            avg_score = round(sum(x.sentiment_score for x in t_arts) / count, 2)
+            label = "BULLISH" if avg_score >= 0.15 else ("BEARISH" if avg_score <= -0.15 else "NEUTRAL")
+            headlines = [x.title for x in t_arts[:3]]
+
+            related_event = None
+            for ev in events:
+                if ev.affected_tickers and ticker in ev.affected_tickers:
+                    related_event = ev.headline
+                    break
+
+            items.append(
+                EntityIntelligenceItem(
+                    ticker=ticker,
+                    mention_count=count,
+                    avg_sentiment_score=avg_score,
+                    sentiment_label=label,
+                    bullish_articles=bull,
+                    bearish_articles=bear,
+                    neutral_articles=neut,
+                    recent_headlines=headlines,
+                    recent_event=related_event,
+                )
+            )
+
+        items.sort(key=lambda x: -x.mention_count)
+        return EntityIntelligenceResponse(
+            total_entities_tracked=len(items),
+            entities=items,
+            timestamp=datetime.now(timezone.utc),
+        )
+
+    @classmethod
+    def get_impact_analysis(cls, db: Session, time_window_hours: int = 48) -> ImpactAnalysisResponse:
+        """Groups news articles by expected impact horizon (Intraday, Short-term, Structural)."""
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=time_window_hours)
+        articles = (
+            db.query(NewsArticle)
+            .filter(NewsArticle.published_at >= cutoff)
+            .order_by(desc(NewsArticle.published_at))
+            .all()
+        )
+        if not articles:
+            articles = db.query(NewsArticle).order_by(desc(NewsArticle.published_at)).limit(50).all()
+
+        immediate = [NewsArticleSchema.model_validate(a) for a in articles if a.impact_horizon == "IMMEDIATE_INTRADAY"]
+        short_term = [NewsArticleSchema.model_validate(a) for a in articles if a.impact_horizon == "SHORT_TERM_DAYS"]
+        structural = [NewsArticleSchema.model_validate(a) for a in articles if a.impact_horizon == "STRUCTURAL_WEEKS"]
+        total_high = sum(1 for a in articles if a.impact_rating == "HIGH")
+
+        return ImpactAnalysisResponse(
+            immediate_intraday=immediate,
+            short_term_days=short_term,
+            structural_weeks=structural,
+            total_high_impact=total_high,
+            methodology=(
+                "Impact scoring assigns importance from 1.0 to 10.0 based on entity tier, event category, and catalyst severity. "
+                "Horizons (Immediate Intraday, Short-Term Days, Structural Weeks) reflect the expected duration of market price discovery."
+            ),
+            timestamp=datetime.now(timezone.utc),
+        )
+
+    @classmethod
+    def get_news_digest(cls, db: Session, time_window_hours: int = 24) -> NewsDigestResponse:
+        """Builds an executive daily or intraday financial intelligence briefing."""
+        summary_resp = cls.get_market_sentiment_summary(db=db, time_window_hours=time_window_hours)
+
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=time_window_hours)
+        articles = (
+            db.query(NewsArticle)
+            .filter(NewsArticle.published_at >= cutoff)
+            .order_by(desc(NewsArticle.published_at))
+            .all()
+        )
+        if not articles:
+            articles = db.query(NewsArticle).order_by(desc(NewsArticle.published_at)).limit(30).all()
+
+        # Breaking top stories sorted by severity
+        breaking = sorted(
+            articles,
+            key=lambda x: (x.impact_rating == "HIGH", x.importance_score or 5.0, abs(x.sentiment_score)),
+            reverse=True,
+        )[:5]
+
+        # High impact events
+        events = db.query(MarketEvent).order_by(desc(MarketEvent.event_timestamp)).limit(5).all()
+
+        # Cross-publisher grouped event clusters
+        raw_groups = EventGroupingService.get_event_groups(db=db, limit=5)
+        event_groups = [
+            EventGroupSummary(
+                group_id=g["group_id"],
+                group_title=g["group_title"],
+                article_count=g["article_count"],
+                publishers=g["publishers"],
+                primary_entity=g["primary_entity"],
+                group_confidence=g["group_confidence"],
+                supporting_reasons=g["supporting_reasons"],
+                earliest_published_at=g["earliest_published_at"],
+                latest_published_at=g["latest_published_at"],
+            )
+            for g in raw_groups
+        ]
+
+        # Entity leaders
+        entity_leaders = summary_resp.top_bullish_tickers[:3] + summary_resp.top_bearish_tickers[:3]
+
+        # Claude AI synthesis with metadata
+        headlines = [a.title for a in articles[:10]]
+        ai_text, ai_meta = SentimentService.synthesize_with_metadata(headlines)
+
+        return NewsDigestResponse(
+            time_window_hours=time_window_hours,
+            generated_at=datetime.now(timezone.utc),
+            market_sentiment_index=summary_resp.market_sentiment_index,
+            sentiment_verdict=summary_resp.sentiment_verdict,
+            breaking_top_stories=[NewsArticleSchema.model_validate(a) for a in breaking],
+            high_impact_events=[MarketEventSchema.model_validate(e) for e in events],
+            cross_publisher_event_groups=event_groups,
+            entity_leaders=entity_leaders,
+            ai_synthesis=ai_text,
+            ai_metadata=ai_meta,
+            disclaimer="Market Analyzer Intelligence Hub heuristic textual sentiment; not guaranteed directional predictions.",
+        )
+
+    @classmethod
+    def get_sync_logs(cls, db: Session, page: int = 1, page_size: int = 20) -> SyncLogsResponse:
+        """Retrieves paginated feed synchronization audit logs."""
+        query = db.query(SourceSyncLog)
+        total = query.count()
+        logs = (
+            query.order_by(desc(SourceSyncLog.sync_timestamp))
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+            .all()
+        )
+        return SyncLogsResponse(
+            total_logs=total,
+            logs=[SourceSyncLogSchema.model_validate(l) for l in logs],
             timestamp=datetime.now(timezone.utc),
         )

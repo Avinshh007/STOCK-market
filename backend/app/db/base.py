@@ -17,7 +17,7 @@ from backend.app.models.options import (
     OptionGreek,
     OptionsAnalyticsSnapshot,
 )
-from backend.app.models.news import NewsArticle, MarketEvent
+from backend.app.models.news import NewsArticle, MarketEvent, SourceSyncLog
 
 __all__ = [
     "Base",
@@ -39,4 +39,5 @@ __all__ = [
     "OptionsAnalyticsSnapshot",
     "NewsArticle",
     "MarketEvent",
+    "SourceSyncLog",
 ]

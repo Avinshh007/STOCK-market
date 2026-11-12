@@ -6,7 +6,7 @@ HTML tag stripping, and date normalization.
 
 import re
 import html
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Tuple
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
@@ -71,34 +71,50 @@ class RSSNewsProvider(NewsProvider):
         self.timeout_seconds = timeout_seconds
         self._user_agent = "MarketAnalyzer/0.1.0 (Personal Trading Intelligence Hub; Permitted RSS Ingestion)"
 
-    def fetch_news(self, limit: int = 20) -> List[NewsItem]:
-        """Fetches and parses RSS/Atom feed content."""
+    def fetch_news_with_telemetry(self, limit: int = 20) -> Tuple[List[NewsItem], Optional[int], Optional[str], float]:
+        """
+        Fetches and parses feed content while capturing HTTP telemetry:
+        returns (items, http_status_code, error_message, duration_ms).
+        """
         if not self.feed_url:
-            return []
+            return [], None, "No feed URL configured", 0.0
 
         headers = {
             "User-Agent": self._user_agent,
             "Accept": "application/rss+xml, application/xml, text/xml, application/atom+xml, */*",
         }
 
+        start_time = datetime.now(timezone.utc)
         try:
             resp = requests.get(self.feed_url, headers=headers, timeout=self.timeout_seconds)
+            duration_ms = round((datetime.now(timezone.utc) - start_time).total_seconds() * 1000.0, 1)
+
             if resp.status_code != 200:
+                err_msg = f"HTTP {resp.status_code}"
                 app_logger.warning(
                     "RSS fetch for '{}' failed with status code {}: {}",
                     self.source_name,
                     resp.status_code,
                     self.feed_url,
                 )
-                return []
+                return [], resp.status_code, err_msg, duration_ms
 
-            return self.parse_xml(resp.content, limit=limit)
+            items = self.parse_xml(resp.content, limit=limit)
+            return items, resp.status_code, None, duration_ms
+        except requests.exceptions.Timeout as exc:
+            duration_ms = round((datetime.now(timezone.utc) - start_time).total_seconds() * 1000.0, 1)
+            return [], None, f"Timeout after {self.timeout_seconds}s: {exc}", duration_ms
         except requests.exceptions.RequestException as exc:
-            app_logger.debug("Network/timeout fetching RSS feed '{}': {}", self.source_name, exc)
-            return []
+            duration_ms = round((datetime.now(timezone.utc) - start_time).total_seconds() * 1000.0, 1)
+            return [], None, f"Network error: {exc}", duration_ms
         except Exception as exc:
-            app_logger.warning("Unexpected error fetching RSS feed '{}': {}", self.source_name, exc)
-            return []
+            duration_ms = round((datetime.now(timezone.utc) - start_time).total_seconds() * 1000.0, 1)
+            return [], None, f"Unexpected error: {exc}", duration_ms
+
+    def fetch_news(self, limit: int = 20) -> List[NewsItem]:
+        """Fetches and parses RSS/Atom feed content."""
+        items, _, _, _ = self.fetch_news_with_telemetry(limit=limit)
+        return items
 
     def parse_xml(self, xml_bytes: bytes, limit: int = 20) -> List[NewsItem]:
         """Parses RSS or Atom XML byte payload into normalized NewsItems."""

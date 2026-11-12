@@ -38,6 +38,50 @@ def _upgrade_sqlite_schema() -> None:
                 if "operational_status" not in cols:
                     conn.execute(text("ALTER TABLE intelligence_sources ADD COLUMN operational_status VARCHAR(50) DEFAULT 'DISCONNECTED' NOT NULL"))
                 conn.commit()
+
+            if "news_articles" in inspector.get_table_names():
+                art_cols = {c["name"] for c in inspector.get_columns("news_articles")}
+                if "event_group_id" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN event_group_id VARCHAR(100)"))
+                if "event_group_title" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN event_group_title VARCHAR(500)"))
+                if "group_confidence" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN group_confidence FLOAT"))
+                if "group_reasons" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN group_reasons TEXT"))
+                if "importance_score" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN importance_score FLOAT DEFAULT 5.0 NOT NULL"))
+                if "impact_horizon" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN impact_horizon VARCHAR(30) DEFAULT 'IMMEDIATE_INTRADAY' NOT NULL"))
+                if "impact_explanation" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN impact_explanation TEXT"))
+                if "sentiment_reasoning" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN sentiment_reasoning TEXT"))
+                if "is_mixed_sentiment" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN is_mixed_sentiment BOOLEAN DEFAULT 0 NOT NULL"))
+                if "ai_processed" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN ai_processed BOOLEAN DEFAULT 0 NOT NULL"))
+                if "ai_provider" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN ai_provider VARCHAR(50)"))
+                if "ai_model" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN ai_model VARCHAR(50)"))
+                if "ai_processed_at" not in art_cols:
+                    conn.execute(text("ALTER TABLE news_articles ADD COLUMN ai_processed_at DATETIME"))
+                conn.commit()
+
+            if "market_events" in inspector.get_table_names():
+                evt_cols = {c["name"] for c in inspector.get_columns("market_events")}
+                if "event_nature" not in evt_cols:
+                    conn.execute(text("ALTER TABLE market_events ADD COLUMN event_nature VARCHAR(30) DEFAULT 'SCHEDULED' NOT NULL"))
+                if "importance_score" not in evt_cols:
+                    conn.execute(text("ALTER TABLE market_events ADD COLUMN importance_score FLOAT DEFAULT 5.0 NOT NULL"))
+                if "impact_horizon" not in evt_cols:
+                    conn.execute(text("ALTER TABLE market_events ADD COLUMN impact_horizon VARCHAR(30) DEFAULT 'SHORT_TERM_DAYS' NOT NULL"))
+                if "confidence" not in evt_cols:
+                    conn.execute(text("ALTER TABLE market_events ADD COLUMN confidence FLOAT DEFAULT 0.8 NOT NULL"))
+                if "explanation" not in evt_cols:
+                    conn.execute(text("ALTER TABLE market_events ADD COLUMN explanation TEXT"))
+                conn.commit()
     except Exception as e:
         app_logger.warning("SQLite schema column upgrade skipped/handled: {}", e)
 

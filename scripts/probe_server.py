@@ -231,21 +231,57 @@ def probe():
         print(f"  -> Detected {evt_data['total_events']} high-conviction market events. Latest: '{evt_data['events'][0]['headline'][:40]}...'")
 
         # 27. News Feed Ingestion Sync (Phase 5)
-        print("[28/29] Testing POST /api/v1/news/sync...")
-        res_sync = requests.post("http://127.0.0.1:8000/api/v1/news/sync", timeout=10)
+        print("[28/34] Testing POST /api/v1/news/sync...")
+        res_sync = requests.post("http://127.0.0.1:8000/api/v1/news/sync", timeout=45)
         assert res_sync.status_code == 200
         sync_data = res_sync.json()
         print(f"  -> News Sync OK: status='{sync_data['status']}', total articles in DB={sync_data['total_articles_in_db']}")
 
-        # 28. Module 9 Verification (Phase 5)
-        print("[29/29] Verifying Module 9 (News intelligence) status...")
+        # 28. Phase 5.1 System Status & Source Verification Audit
+        print("[29/34] Testing GET /api/v1/news/status...")
+        res_nstatus = requests.get("http://127.0.0.1:8000/api/v1/news/status", timeout=5)
+        assert res_nstatus.status_code == 200
+        nstatus_data = res_nstatus.json()
+        assert nstatus_data["total_sources"] == 20
+        print(f"  -> News Status: {nstatus_data['system_status']} | Operational: {nstatus_data['operational_sources_count']}, Pending License: {nstatus_data['pending_license_count']}, Auth Required: {nstatus_data['auth_required_count']}")
+
+        # 29. Phase 5.1 Entity Intelligence Aggregation
+        print("[30/34] Testing GET /api/v1/news/entities...")
+        res_entities = requests.get("http://127.0.0.1:8000/api/v1/news/entities", timeout=5)
+        assert res_entities.status_code == 200
+        ent_data = res_entities.json()
+        print(f"  -> Tracked Entities: {ent_data['total_entities_tracked']}")
+
+        # 30. Phase 5.1 Impact Horizon Analysis
+        print("[31/34] Testing GET /api/v1/news/impact...")
+        res_impact = requests.get("http://127.0.0.1:8000/api/v1/news/impact", timeout=5)
+        assert res_impact.status_code == 200
+        imp_data = res_impact.json()
+        print(f"  -> Impact Horizons: Intraday={len(imp_data['immediate_intraday'])}, Short-term={len(imp_data['short_term_days'])}, Structural={len(imp_data['structural_weeks'])}")
+
+        # 31. Phase 5.1 Executive News Digest
+        print("[32/34] Testing GET /api/v1/news/digest...")
+        res_digest = requests.get("http://127.0.0.1:8000/api/v1/news/digest", timeout=5)
+        assert res_digest.status_code == 200
+        dig_data = res_digest.json()
+        print(f"  -> News Digest: Sentiment Index={dig_data['market_sentiment_index']:+.1f}, Breaking Stories={len(dig_data['breaking_top_stories'])}, Clusters={len(dig_data['cross_publisher_event_groups'])}")
+
+        # 32. Phase 5.1 Sync Audit Logs
+        print("[33/34] Testing GET /api/v1/news/sync-logs...")
+        res_synclogs = requests.get("http://127.0.0.1:8000/api/v1/news/sync-logs?page=1&page_size=5", timeout=5)
+        assert res_synclogs.status_code == 200
+        log_data = res_synclogs.json()
+        print(f"  -> Sync Audit Logs: Total Logs={log_data['total_logs']}")
+
+        # 33. Module 9 Verification (Phase 5 & 5.1)
+        print("[34/34] Verifying Module 9 (News intelligence) status...")
         sys_res2 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
         assert sys_res2.status_code == 200
         modules2 = {m["module_number"]: m for m in sys_res2.json()["modules"]}
         assert modules2[9]["status"] == "operational"
         print(f"  -> Module 9 is OPERATIONAL: '{modules2[9]['status']}' ({modules2[9]['module_name']})")
 
-        print("\nAll 29 live probe checkpoints succeeded with 100% pass rate!")
+        print("\nAll 34 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

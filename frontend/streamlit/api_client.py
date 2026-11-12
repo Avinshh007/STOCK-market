@@ -599,6 +599,59 @@ class BackendAPIClient:
             pass
         return None
 
+    def get_news_status(self) -> Optional[Dict[str, Any]]:
+        """Queries comprehensive news system status and source verification audit."""
+        try:
+            res = requests.get(f"{self.base_url}/news/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_entities_intelligence(self) -> Optional[Dict[str, Any]]:
+        """Queries aggregated entity tracking and sentiment intelligence."""
+        try:
+            res = requests.get(f"{self.base_url}/news/entities", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_impact_analysis(self, time_window_hours: int = 48) -> Optional[Dict[str, Any]]:
+        """Queries news articles grouped by impact horizon (Intraday, Short-term, Structural)."""
+        params = {"time_window_hours": time_window_hours}
+        try:
+            res = requests.get(f"{self.base_url}/news/impact", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_news_digest(self, time_window_hours: int = 24) -> Optional[Dict[str, Any]]:
+        """Queries executive daily or intraday financial intelligence digest."""
+        params = {"time_window_hours": time_window_hours}
+        try:
+            res = requests.get(f"{self.base_url}/news/digest", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_news_sync_logs(self, page: int = 1, page_size: int = 20) -> Optional[Dict[str, Any]]:
+        """Queries audit trail of feed synchronization attempts."""
+        params = {"page": page, "page_size": page_size}
+        try:
+            res = requests.get(f"{self.base_url}/news/sync-logs", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()
