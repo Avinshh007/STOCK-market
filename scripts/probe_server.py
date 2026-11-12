@@ -274,7 +274,7 @@ def probe():
         print(f"  -> Sync Audit Logs: Total Logs={log_data['total_logs']}")
 
         # 33. Module 9 Verification (Phase 5 & 5.1)
-        print("[34/41] Verifying Module 9 (News intelligence) status...")
+        print("[34/46] Verifying Module 9 (News intelligence) status...")
         sys_res2 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
         assert sys_res2.status_code == 200
         modules2 = {m["module_number"]: m for m in sys_res2.json()["modules"]}
@@ -282,7 +282,7 @@ def probe():
         print(f"  -> Module 9 is OPERATIONAL: '{modules2[9]['status']}' ({modules2[9]['module_name']})")
 
         # 34. Phase 6 Global Status & Licensing
-        print("[35/41] Testing GET /api/v1/global/status...")
+        print("[35/46] Testing GET /api/v1/global/status...")
         res_gstatus = requests.get("http://127.0.0.1:8000/api/v1/global/status", timeout=5)
         assert res_gstatus.status_code == 200
         gstatus_data = res_gstatus.json()
@@ -292,7 +292,7 @@ def probe():
         print(f"  -> Global Status: Module 10={gstatus_data['module_10_status']}, Module 11={gstatus_data['module_11_status']}, GIFT Nifty={gstatus_data['gift_nifty_status']}")
 
         # 35. Phase 6 Global Instruments Registry
-        print("[36/41] Testing GET /api/v1/global/instruments...")
+        print("[36/46] Testing GET /api/v1/global/instruments...")
         res_ginstruments = requests.get("http://127.0.0.1:8000/api/v1/global/instruments", timeout=5)
         assert res_ginstruments.status_code == 200
         ginst_data = res_ginstruments.json()
@@ -300,7 +300,7 @@ def probe():
         print(f"  -> Global Instruments: {ginst_data['total_instruments']} registered across 5 asset classes")
 
         # 36. Phase 6 Global Market Summary
-        print("[37/41] Testing GET /api/v1/global/summary...")
+        print("[37/46] Testing GET /api/v1/global/summary...")
         res_gsummary = requests.get("http://127.0.0.1:8000/api/v1/global/summary", timeout=5)
         assert res_gsummary.status_code == 200
         gsum_data = res_gsummary.json()
@@ -312,7 +312,7 @@ def probe():
         print(f"  -> Market Summary: US Indices={len(gsum_data['us_indices'])}, Commodities={len(gsum_data['commodities'])}, GIFT Nifty status={gsum_data['gift_nifty']['status_label']}")
 
         # 37. Phase 6 Global Cue Engine Synthesis
-        print("[38/41] Testing GET /api/v1/global/cues...")
+        print("[38/46] Testing GET /api/v1/global/cues...")
         res_gcues = requests.get("http://127.0.0.1:8000/api/v1/global/cues", timeout=5)
         assert res_gcues.status_code == 200
         gcues_data = res_gcues.json()
@@ -322,7 +322,7 @@ def probe():
         print(f"  -> Global Cues: Environment={gcues_data['risk_environment']}, External Bias={gcues_data['external_bias']}, Conviction={gcues_data['confidence_score']*100:.0f}%")
 
         # 38. Phase 6 Institutional Flow Analysis (FII/DII)
-        print("[39/41] Testing GET /api/v1/flows/status & /api/v1/flows/summary...")
+        print("[39/46] Testing GET /api/v1/flows/status & /api/v1/flows/summary...")
         res_fstatus = requests.get("http://127.0.0.1:8000/api/v1/flows/status", timeout=5)
         assert res_fstatus.status_code == 200
         fstatus_data = res_fstatus.json()
@@ -331,7 +331,7 @@ def probe():
         print(f"  -> Institutional Flows: FII Trend={fstatus_data['fii_trend']}, DII Trend={fstatus_data['dii_trend']}, 5d FII Net=₹{fstatus_data['cum_5d_fii_net']:+,.0f} Cr")
 
         # 39. Phase 6 Global Provider Synchronization
-        print("[40/41] Testing POST /api/v1/global/sync...")
+        print("[40/46] Testing POST /api/v1/global/sync...")
         res_gsync = requests.post("http://127.0.0.1:8000/api/v1/global/sync", timeout=45)
         assert res_gsync.status_code == 200
         gsync_data = res_gsync.json()
@@ -339,7 +339,7 @@ def probe():
         print(f"  -> Sync Telemetry: Status={gsync_data['status']}, Providers Synced={gsync_data['providers_synced']}, Quotes Updated={gsync_data['instruments_updated']}")
 
         # 40. Phase 6 Module 10 and 11 Operational Verification
-        print("[41/41] Verifying Module 10 (Global cues) & Module 11 (FII/DII) in System Overview...")
+        print("[41/46] Verifying Module 10 (Global cues) & Module 11 (FII/DII) in System Overview...")
         sys_res3 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
         assert sys_res3.status_code == 200
         modules3 = {m["module_number"]: m for m in sys_res3.json()["modules"]}
@@ -348,7 +348,59 @@ def probe():
         print(f"  -> Module 10 is OPERATIONAL: '{modules3[10]['status']}' ({modules3[10]['module_name']})")
         print(f"  -> Module 11 is OPERATIONAL: '{modules3[11]['status']}' ({modules3[11]['module_name']})")
 
-        print("\nAll 41 live probe checkpoints succeeded with 100% pass rate!")
+        # 41. Phase 7 Module 12 Bias Engine Status
+        print("[42/46] Testing GET /api/v1/bias/status...")
+        res_bstatus = requests.get("http://127.0.0.1:8000/api/v1/bias/status", timeout=5)
+        assert res_bstatus.status_code == 200
+        bstatus_data = res_bstatus.json()
+        assert bstatus_data["module_12_status"] == "operational"
+        assert bstatus_data["active_config_version"] is not None
+        assert "NIFTY 50" in bstatus_data["supported_instruments"]
+        print(f"  -> Bias Engine Status: {bstatus_data['module_12_status']}, Active Profile: {bstatus_data['active_config_version']}, Freshness: {bstatus_data['freshness_verdict']}")
+
+        # 42. Phase 7 Latest Bias Evaluation & Factor Breakdown
+        print("[43/46] Testing GET /api/v1/bias/latest & /api/v1/bias/factors...")
+        res_blatest = requests.get("http://127.0.0.1:8000/api/v1/bias/latest?symbol=NIFTY%2050", timeout=5)
+        assert res_blatest.status_code == 200
+        blatest_data = res_blatest.json()
+        assert -100.0 <= blatest_data["combined_score"] <= 100.0
+        assert blatest_data["bias_classification"] in ["STRONG_BULLISH", "BULLISH", "NEUTRAL", "BEARISH", "STRONG_BEARISH", "INSUFFICIENT_DATA"]
+        assert blatest_data["coverage_pct"] >= 50.0
+        print(f"  -> Latest Bias: {blatest_data['symbol']} = {blatest_data['combined_score']:+.1f} ({blatest_data['bias_classification']}), Conviction={blatest_data['heuristic_conviction']*100:.0f}%, Coverage={blatest_data['coverage_pct']:.0f}%")
+
+        # 43. Phase 7 Multi-Timeframe Bias Breakdown
+        print("[44/46] Testing GET /api/v1/bias/timeframes/NIFTY%2050...")
+        res_btf = requests.get("http://127.0.0.1:8000/api/v1/bias/timeframes/NIFTY%2050", timeout=5)
+        assert res_btf.status_code == 200
+        btf_list = res_btf.json()
+        assert isinstance(btf_list, list) and len(btf_list) >= 4
+        tf_names = [t["timeframe"] for t in btf_list]
+        assert "15m" in tf_names and "1d" in tf_names
+        print(f"  -> Multi-Timeframe Alignment: Timeframes evaluated={tf_names}")
+
+        # 44. Phase 7 Conditional Scenarios (Bullish, Bearish, Neutral)
+        print("[45/46] Testing GET /api/v1/bias/scenarios/NIFTY%2050...")
+        res_bscen = requests.get("http://127.0.0.1:8000/api/v1/bias/scenarios/NIFTY%2050", timeout=5)
+        assert res_bscen.status_code == 200
+        bscen_dict = res_bscen.json()
+        assert "BULLISH" in bscen_dict and "BEARISH" in bscen_dict and "NEUTRAL" in bscen_dict
+        print(f"  -> Scenarios: Generated {len(bscen_dict)} conditional paths (BULLISH, BEARISH, NEUTRAL)")
+
+        # 45. Phase 7 Dynamic Evaluation & Module 12 Verification in System Overview
+        print("[46/46] Testing POST /api/v1/bias/evaluate & verifying Module 12 in System Overview...")
+        res_beval = requests.post("http://127.0.0.1:8000/api/v1/bias/evaluate", json={"symbol": "NIFTY 50"}, timeout=15)
+        assert res_beval.status_code == 200
+        beval_data = res_beval.json()
+        assert -100.0 <= beval_data["combined_score"] <= 100.0
+
+        sys_res4 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
+        assert sys_res4.status_code == 200
+        modules4 = {m["module_number"]: m for m in sys_res4.json()["modules"]}
+        assert modules4[12]["status"] == "operational"
+        print(f"  -> Dynamic Evaluation: score={beval_data['combined_score']:+.1f}, verdict={beval_data['bias_classification']}")
+        print(f"  -> Module 12 is OPERATIONAL: '{modules4[12]['status']}' ({modules4[12]['module_name']})")
+
+        print("\nAll 46 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

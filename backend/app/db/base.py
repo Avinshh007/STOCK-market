@@ -25,6 +25,7 @@ from backend.app.models.global_market import (
     GlobalCueSnapshot,
     GlobalDataSyncLog,
 )
+from backend.app.models.market_bias import MarketBiasSnapshot, BiasEngineConfig
 
 __all__ = [
     "Base",
@@ -52,4 +53,6 @@ __all__ = [
     "InstitutionalFlow",
     "GlobalCueSnapshot",
     "GlobalDataSyncLog",
+    "MarketBiasSnapshot",
+    "BiasEngineConfig",
 ]

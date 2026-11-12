@@ -792,6 +792,111 @@ class BackendAPIClient:
             pass
         return None
 
+    # =========================================================================
+    # Phase 7: Multi-Factor Market Bias Engine Endpoints (Module 12)
+    # =========================================================================
+
+    def get_bias_status(self) -> Optional[Dict[str, Any]]:
+        """Queries Module 12 status, supported instruments, and evaluation count."""
+        try:
+            res = requests.get(f"{self.base_url}/bias/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_latest_bias(
+        self, symbol: str = "NIFTY 50", force_refresh: bool = False
+    ) -> Optional[Dict[str, Any]]:
+        """Queries latest directional bias, scores, conviction, and scenarios."""
+        params = {"symbol": symbol, "force_refresh": force_refresh}
+        try:
+            res = requests.get(f"{self.base_url}/bias/latest", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_bias_for_instrument(self, symbol: str) -> Optional[Dict[str, Any]]:
+        """Queries bias evaluation for a specific symbol."""
+        try:
+            res = requests.get(f"{self.base_url}/bias/instrument/{symbol}", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_timeframe_analysis(self, symbol: str) -> Optional[List[Dict[str, Any]]]:
+        """Queries multi-timeframe directional assessments (5m, 15m, 30m, 1h, 1d)."""
+        try:
+            res = requests.get(f"{self.base_url}/bias/timeframes/{symbol}", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_market_scenarios(self, symbol: str) -> Optional[Dict[str, Any]]:
+        """Queries conditional Bullish, Bearish, and Neutral market scenarios."""
+        try:
+            res = requests.get(f"{self.base_url}/bias/scenarios/{symbol}", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_bias_factors(self, symbol: str) -> Optional[List[Dict[str, Any]]]:
+        """Queries breakdown across all 7 intelligence factors."""
+        try:
+            res = requests.get(f"{self.base_url}/bias/factors/{symbol}", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_bias_history(
+        self, symbol: Optional[str] = None, page: int = 1, page_size: int = 20
+    ) -> Optional[Dict[str, Any]]:
+        """Queries historical market bias evaluation snapshot records."""
+        params = {"page": page, "page_size": page_size}
+        if symbol:
+            params["symbol"] = symbol
+        try:
+            res = requests.get(f"{self.base_url}/bias/history", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def evaluate_market_bias(
+        self, symbol: str = "NIFTY 50", timeframe: str = "COMPOSITE"
+    ) -> Optional[Dict[str, Any]]:
+        """Triggers fresh on-demand multi-factor evaluation."""
+        payload = {"symbol": symbol, "timeframe": timeframe, "force_refresh": True}
+        try:
+            res = requests.post(f"{self.base_url}/bias/evaluate", json=payload, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_bias_config(self) -> Optional[Dict[str, Any]]:
+        """Queries active scoring framework profile, weights, and thresholds."""
+        try:
+            res = requests.get(f"{self.base_url}/bias/config", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()

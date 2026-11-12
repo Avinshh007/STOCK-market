@@ -15,6 +15,7 @@ from backend.app.api.v1.endpoints import (
     options,
     news,
     global_market,
+    market_bias,
 )
 
 api_router = APIRouter()
@@ -31,3 +32,4 @@ api_router.include_router(options.router)
 api_router.include_router(news.router)
 api_router.include_router(global_market.router)
 api_router.include_router(global_market.flows_router)
+api_router.include_router(market_bias.router)
