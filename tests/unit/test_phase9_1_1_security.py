@@ -216,6 +216,34 @@ def test_scheduler_distributed_database_lock(db_session: Session):
     sched2.release_distributed_lock(db_session)
 
 
+def test_scheduler_multiple_startup_and_recovery():
+    """Verify duplicate startup attempts are safely handled and restart recovery functions correctly."""
+    sched = AlertSchedulerService(interval_seconds=30)
+    assert sched.is_running is False
+
+    # 1. First startup
+    sched.start_scheduler()
+    assert sched.is_running is True
+    assert sched._scheduler.get_job(sched.JOB_ID) is not None
+
+    # 2. Duplicate startup attempt: idempotent, does not create duplicate jobs
+    sched.start_scheduler()
+    assert sched.is_running is True
+    jobs = [j for j in sched._scheduler.get_jobs() if j.id == sched.JOB_ID]
+    assert len(jobs) == 1
+
+    # 3. Clean shutdown and restart recovery
+    sched.shutdown_scheduler()
+    assert sched.is_running is False
+
+    # Restart
+    sched_restarted = AlertSchedulerService(interval_seconds=30)
+    sched_restarted.start_scheduler()
+    assert sched_restarted.is_running is True
+    sched_restarted.shutdown_scheduler()
+    assert sched_restarted.is_running is False
+
+
 # =========================================================================
 # 4. RISK GATE ATOMICITY & CONCURRENT RESERVATION
 # =========================================================================
@@ -340,6 +368,44 @@ def test_risk_gate_blocks_missing_instrument_metadata(db_session: Session):
     assert any("not found" in r.lower() for r in reasons)
 
 
+def test_expired_instrument_contract_metadata_rejection(db_session: Session):
+    """Verify contracts with past expiry dates are rejected with BLOCKED_EXPIRED_CONTRACT."""
+    from backend.app.models.instrument import Instrument
+    expired_inst = Instrument(
+        instrument_key="NSE_FO|99999",
+        exchange_token="99999",
+        tradingsymbol="EXPIRED20DECFUT",
+        name="EXPIRED DEC FUTURE",
+        exchange="NSE",
+        segment="NSE_FO",
+        instrument_type="FUTIDX",
+        asset_type="FUTURE",
+        expiry=datetime(2020, 12, 31, 15, 30, tzinfo=timezone.utc),
+        lot_size=25,
+        tick_size=0.05,
+        underlying_symbol="EXPIRED",
+    )
+    db_session.add(expired_inst)
+    db_session.commit()
+
+    prop = HypotheticalTradeProposal(
+        symbol="EXPIRED20DECFUT",
+        direction="BUY",
+        proposed_entry_price=100.0,
+        stop_loss_price=95.0,
+        target_price=110.0,
+    )
+    decision, reasons, sizing = IndependentRiskGate.evaluate_proposal(
+        proposal=prop,
+        profile=RiskProfile(),
+        usage=RiskLimitUsage(),
+        safety_state=SafetyControlState(),
+        db=db_session,
+    )
+    assert decision == "BLOCKED_EXPIRED_CONTRACT"
+    assert any("expired" in r.lower() for r in reasons)
+
+
 # =========================================================================
 # 6. NOTIFICATION STATUS RELIABILITY (DELIVERED vs STUB_RECORDED)
 # =========================================================================
@@ -381,3 +447,36 @@ def test_notification_channels_status_distinction(db_session: Session):
     log_telegram = NotificationService.dispatch_alert_notification(db_session, alt, channel="TELEGRAM_STUB")
     assert log_telegram.status == "STUB_RECORDED"
     assert log_telegram.delivered_at is None
+
+
+# =========================================================================
+# 7. API ROUTE INVENTORY & CONFLICT PREVENTIONS
+# =========================================================================
+
+def test_api_route_inventory_and_duplicate_prevention():
+    """Verify exact API route inventory across Modules 15 & 16, ensuring no duplicate routes or path collisions."""
+    from backend.app.main import app
+
+    routes = [route for route in app.routes if hasattr(route, "path") and hasattr(route, "methods")]
+
+    # Check for path + method duplicates
+    route_signatures = set()
+    for r in routes:
+        for m in r.methods:
+            sig = f"{m} {r.path}"
+            assert sig not in route_signatures, f"Duplicate route signature found: {sig}"
+            route_signatures.add(sig)
+
+    # Reconcile Module 15, 16 & Operator Auth endpoints
+    openapi_paths = app.openapi()["paths"]
+
+    alert_routes = [f"{m.upper()} {p}" for p, ops in openapi_paths.items() if p.startswith("/api/v1/alerts") for m in ops]
+    risk_routes = [f"{m.upper()} {p}" for p, ops in openapi_paths.items() if p.startswith("/api/v1/risk") for m in ops]
+    safety_routes = [f"{m.upper()} {p}" for p, ops in openapi_paths.items() if p.startswith("/api/v1/safety") for m in ops]
+    auth_routes = [f"{m.upper()} {p}" for p, ops in openapi_paths.items() if p.startswith("/api/v1/auth/operator") for m in ops]
+
+    assert len(alert_routes) == 16
+    assert len(risk_routes) == 7
+    assert len(safety_routes) == 4
+    assert len(auth_routes) == 3
+    assert len(alert_routes + risk_routes + safety_routes + auth_routes) == 30
