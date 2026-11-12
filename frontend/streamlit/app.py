@@ -36,6 +36,8 @@ with st.sidebar:
         - **Overview**: System state & module registry
         - **📊 System Monitor**: Latency, DB, heartbeats
         - **📰 Market Intelligence**: News & source feeds
+        - **🔑 Upstox Authentication**: OAuth session & status
+        - **🎯 Instrument Master**: Equities, F&O search
         """
     )
     st.markdown("---")

@@ -148,24 +148,36 @@ cp config/.env.example .env
 ```powershell
 .\.venv\Scripts\python.exe scripts/run_backend.py
 ```
-*Or directly with Uvicorn:*
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
-```
 - Swagger API Docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 - Health Check: [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health)
-- System Overview: [http://127.0.0.1:8000/api/v1/system/overview](http://127.0.0.1:8000/api/v1/system/overview)
+- Upstox Auth Status: [http://127.0.0.1:8000/api/v1/upstox/status](http://127.0.0.1:8000/api/v1/upstox/status)
+- Instruments Search: [http://127.0.0.1:8000/api/v1/instruments/search?q=NIFTY](http://127.0.0.1:8000/api/v1/instruments/search?q=NIFTY)
 
 ### Start the Streamlit Dashboard
-In a second terminal:
 ```powershell
 .\.venv\Scripts\python.exe scripts/run_frontend.py
 ```
-*Or directly with Streamlit:*
-```powershell
-.\.venv\Scripts\python.exe -m streamlit run frontend/streamlit/app.py --server.port 8501
-```
 - Streamlit Cockpit: [http://localhost:8501](http://localhost:8501)
+  - Page 1: System Monitor
+  - Page 2: Market Intelligence Hub
+  - Page 3: 🔑 Upstox Authentication
+  - Page 4: 🎯 Instrument Master
+
+---
+
+## 🔑 Upstox API Configuration
+
+1. Create a developer account at [Upstox Developer Console](https://account.upstox.com/developer/apps).
+2. Create an App with redirect URL:
+   `http://127.0.0.1:8000/api/v1/upstox/auth/callback`
+3. Update `.env`:
+   ```env
+   UPSTOX_API_KEY="your_api_key_here"
+   UPSTOX_API_SECRET="your_api_secret_here"
+   UPSTOX_REDIRECT_URI="http://127.0.0.1:8000/api/v1/upstox/auth/callback"
+   ```
+4. Open the Streamlit dashboard -> **🔑 Upstox Authentication** -> Click **Connect to Upstox**.
+5. Once authenticated, tokens are encrypted at rest with Fernet cryptography and never displayed in plaintext.
 
 ---
 

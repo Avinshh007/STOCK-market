@@ -11,6 +11,7 @@ from backend.app.core.config import settings
 from backend.app.core.logging import app_logger
 from backend.app.services.system_service import SystemService
 from backend.app.services.intelligence_service import IntelligenceService
+from backend.app.services.instrument_service import InstrumentService
 from backend.app.models.system import SystemAuditLog
 
 
@@ -26,11 +27,12 @@ def init_database() -> None:
     Base.metadata.create_all(bind=engine)
     app_logger.info("Database schema tables created successfully.")
 
-    # Seed modules and source registry
+    # Seed modules, source registry, and baseline instruments
     db: Session = SessionLocal()
     try:
         SystemService.seed_modules_if_empty(db)
         IntelligenceService.seed_sources_if_empty(db)
+        InstrumentService.seed_baseline_if_empty(db)
 
         # Log startup audit event
         audit = SystemAuditLog(

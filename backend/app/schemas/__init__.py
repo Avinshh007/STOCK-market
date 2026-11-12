@@ -13,6 +13,19 @@ from backend.app.schemas.intelligence import (
     SourceRegistryResponse,
     SourceToggleRequest,
 )
+from backend.app.schemas.upstox import (
+    UpstoxAuthUrlResponse,
+    UpstoxAuthStatusResponse,
+    UpstoxAuthCallbackResponse,
+    UpstoxLogoutResponse,
+)
+from backend.app.schemas.instrument import (
+    InstrumentSchema,
+    InstrumentPaginationResponse,
+    InstrumentSearchResponse,
+    InstrumentSyncStatusResponse,
+    InstrumentRefreshResponse,
+)
 
 __all__ = [
     "HealthCheckResponse",
@@ -23,4 +36,13 @@ __all__ = [
     "IntelligenceSourceSchema",
     "SourceRegistryResponse",
     "SourceToggleRequest",
+    "UpstoxAuthUrlResponse",
+    "UpstoxAuthStatusResponse",
+    "UpstoxAuthCallbackResponse",
+    "UpstoxLogoutResponse",
+    "InstrumentSchema",
+    "InstrumentPaginationResponse",
+    "InstrumentSearchResponse",
+    "InstrumentSyncStatusResponse",
+    "InstrumentRefreshResponse",
 ]

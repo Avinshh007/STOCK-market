@@ -87,6 +87,110 @@ class BackendAPIClient:
         except Exception:
             return False
 
+    # --- Upstox Authentication Endpoints ---
+
+    def get_upstox_status(self) -> Optional[Dict[str, Any]]:
+        """Queries current Upstox session and token validity status."""
+        try:
+            res = requests.get(f"{self.base_url}/upstox/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_upstox_auth_url(self) -> Optional[Dict[str, Any]]:
+        """Fetches the official Upstox OAuth2 dialog authorization URL."""
+        try:
+            res = requests.get(f"{self.base_url}/upstox/auth/url", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def upstox_logout(self) -> bool:
+        """Deactivates active Upstox session."""
+        try:
+            res = requests.post(f"{self.base_url}/upstox/auth/logout", timeout=self.timeout)
+            return res.status_code == 200
+        except Exception:
+            return False
+
+    # --- Instrument Master Endpoints ---
+
+    def get_instrument_status(self) -> Optional[Dict[str, Any]]:
+        """Queries instrument master telemetry and counts."""
+        try:
+            res = requests.get(f"{self.base_url}/instruments/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def search_instruments(
+        self,
+        query: str,
+        asset_type: Optional[str] = None,
+        exchange: Optional[str] = None,
+        limit: int = 50,
+    ) -> Optional[Dict[str, Any]]:
+        """Searches tradable instruments by symbol or company name."""
+        params = {"q": query, "limit": limit}
+        if asset_type and asset_type != "All":
+            params["asset_type"] = asset_type
+        if exchange and exchange != "All":
+            params["exchange"] = exchange
+        try:
+            res = requests.get(f"{self.base_url}/instruments/search", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_instruments(
+        self,
+        page: int = 1,
+        page_size: int = 50,
+        asset_type: Optional[str] = None,
+        exchange: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries paginated instruments catalog."""
+        params = {"page": page, "page_size": page_size}
+        if asset_type and asset_type != "All":
+            params["asset_type"] = asset_type
+        if exchange and exchange != "All":
+            params["exchange"] = exchange
+        try:
+            res = requests.get(f"{self.base_url}/instruments", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def refresh_instruments(self) -> Optional[Dict[str, Any]]:
+        """Triggers a download and index refresh of the Upstox instrument master."""
+        try:
+            res = requests.post(f"{self.base_url}/instruments/refresh", timeout=30.0)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_instrument_by_key(self, instrument_key: str) -> Optional[Dict[str, Any]]:
+        """Retrieves details for a specific instrument key."""
+        try:
+            res = requests.get(f"{self.base_url}/instruments/{instrument_key}", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()
