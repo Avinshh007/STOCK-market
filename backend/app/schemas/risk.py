@@ -73,6 +73,8 @@ class HypotheticalTradeProposal(BaseModel):
     target_price: float = Field(..., gt=0.0, description="Take-profit target price level")
     capital_override: Optional[float] = Field(None, gt=0.0, description="Optional custom capital override")
     context_notes: Optional[str] = Field(None, description="Optional notes on opportunity confluence")
+    data_provenance: Optional[str] = Field("SIMULATED", description="Data provenance (REAL, SIMULATED, MIXED, UNKNOWN)")
+    require_instrument_master: Optional[bool] = Field(False, description="Strict requirement for authoritative Instrument Master metadata")
 
 
 class RiskAssessmentResponse(BaseModel):

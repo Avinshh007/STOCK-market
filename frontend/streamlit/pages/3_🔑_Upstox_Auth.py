@@ -125,13 +125,13 @@ with col_guide:
         1. Log in to the [Upstox Developer Console](https://account.upstox.com/developer/apps).
         2. Create an App or edit your existing app.
         3. Set the **Redirect URL** to:
-           `http://127.0.0.1:8000/api/v1/upstox/auth/callback`
+           `http://localhost:8000/api/v1/upstox/auth/callback` (or `http://127.0.0.1:8000/api/v1/upstox/auth/callback`)
         4. Copy your **API Key** and **API Secret**.
         5. Populate your `.env` file:
            ```env
            UPSTOX_API_KEY="your-api-key"
            UPSTOX_API_SECRET="your-api-secret"
-           UPSTOX_REDIRECT_URI="http://127.0.0.1:8000/api/v1/upstox/auth/callback"
+           UPSTOX_REDIRECT_URI="http://localhost:8000/api/v1/upstox/auth/callback"
            ```
         6. Click **Connect to Upstox** to complete the daily authentication.
         """

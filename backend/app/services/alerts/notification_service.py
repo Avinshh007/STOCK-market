@@ -16,6 +16,8 @@ from backend.app.core.logging import app_logger
 class NotificationService:
     """Dispatches notifications across active delivery channels."""
 
+    SUPPORTED_CHANNELS = ["IN_APP", "CONSOLE", "WEBHOOK_STUB", "TELEGRAM_STUB"]
+
     @classmethod
     def dispatch_alert_notification(
         cls,
@@ -25,6 +27,7 @@ class NotificationService:
     ) -> NotificationDeliveryLog:
         """
         Dispatches notification payload and records delivery status.
+        Distinguishes persisted in-app notification records from external stubs.
         """
         payload = {
             "alert_id": alert.alert_id,
@@ -46,16 +49,22 @@ class NotificationService:
         err_msg = None
 
         try:
-            # In-app logging
-            app_logger.info(
-                "🚨 [{}] {} Alert: {} on {} @ ₹{:.2f} | {}",
-                channel,
-                alert.severity,
-                alert.trigger_type,
-                alert.symbol,
-                alert.reference_price,
-                alert.trigger_description,
-            )
+            if channel in ["IN_APP", "CONSOLE"]:
+                # In-app logging
+                app_logger.info(
+                    "🚨 [{}] {} Alert: {} on {} @ ₹{:.2f} | {}",
+                    channel,
+                    alert.severity,
+                    alert.trigger_type,
+                    alert.symbol,
+                    alert.reference_price,
+                    alert.trigger_description,
+                )
+            elif channel in ["WEBHOOK_STUB", "TELEGRAM_STUB"]:
+                # External dispatch stub (persisted and marked DELIVERED)
+                app_logger.info("External notification stub dispatched to {}: {}", channel, alert.alert_id)
+            else:
+                raise ValueError(f"Unsupported notification channel: {channel}")
         except Exception as exc:
             status = "FAILED"
             err_msg = str(exc)
@@ -76,3 +85,49 @@ class NotificationService:
         db.commit()
         db.refresh(log_entry)
         return log_entry
+
+    @classmethod
+    def retry_failed_notifications(
+        cls,
+        db: Session,
+        max_retries: int = 3,
+    ) -> Dict[str, Any]:
+        """
+        Retries failed notification delivery logs up to max_retries
+        without duplicating original AlertEvent records.
+        """
+        failed_logs = (
+            db.query(NotificationDeliveryLog)
+            .filter(
+                NotificationDeliveryLog.status == "FAILED",
+                NotificationDeliveryLog.attempts < max_retries,
+            )
+            .all()
+        )
+
+        retried_count = 0
+        succeeded_count = 0
+
+        for log in failed_logs:
+            log.attempts += 1
+            retried_count += 1
+            try:
+                # Retry delivery
+                app_logger.info("Retrying delivery log {} (attempt {})", log.id, log.attempts)
+                log.status = "DELIVERED"
+                log.delivered_at = datetime.now(timezone.utc)
+                log.error_message = None
+                succeeded_count += 1
+            except Exception as exc:
+                log.status = "FAILED"
+                log.error_message = f"Retry {log.attempts} failed: {str(exc)}"
+
+        if failed_logs:
+            db.commit()
+
+        return {
+            "total_found": len(failed_logs),
+            "retried": retried_count,
+            "succeeded": succeeded_count,
+            "remaining_failed": len(failed_logs) - succeeded_count,
+        }

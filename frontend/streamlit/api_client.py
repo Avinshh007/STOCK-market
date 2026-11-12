@@ -1109,6 +1109,46 @@ class BackendAPIClient:
             pass
         return None
 
+    def get_alert_scheduler_status(self) -> Optional[Dict[str, Any]]:
+        """Queries background alert scheduler status and next execution."""
+        try:
+            res = requests.get(f"{self.base_url}/alerts/scheduler/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def pause_alert_scheduler(self, operator: str = "OPERATOR", reason: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Pauses the background recurring alert scheduler."""
+        try:
+            res = requests.post(f"{self.base_url}/alerts/scheduler/pause", json={"operator": operator, "reason": reason}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def resume_alert_scheduler(self, operator: str = "OPERATOR", reason: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Resumes the paused background recurring alert scheduler."""
+        try:
+            res = requests.post(f"{self.base_url}/alerts/scheduler/resume", json={"operator": operator, "reason": reason}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def trigger_alert_scheduler(self, force: bool = True, operator: str = "OPERATOR") -> Optional[Dict[str, Any]]:
+        """Triggers an immediate evaluation scan cycle."""
+        try:
+            res = requests.post(f"{self.base_url}/alerts/scheduler/trigger", json={"force": force, "operator": operator}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
     # -----------------------------------------------------------------
     # Module 16: Independent Risk Management & Safety Guardrails
     # -----------------------------------------------------------------

@@ -93,6 +93,56 @@ with col_ctrl:
 st.divider()
 
 # -----------------------------------------------------------------------------
+# 1.1 BACKGROUND SCHEDULER TELEMETRY & CONTROLS
+# -----------------------------------------------------------------------------
+sched_status = api_client.get_alert_scheduler_status() or {}
+is_sched_running = sched_status.get("is_running", False)
+is_sched_paused = sched_status.get("is_paused", False)
+sched_session_open = sched_status.get("market_session_open", False)
+sched_session_msg = sched_status.get("market_session_message", "Checking market hours...")
+
+with st.expander("⏱️ Background Alert Scheduler Telemetry & Controls", expanded=False):
+    s_col1, s_col2, s_col3, s_col4, s_col5 = st.columns([1.5, 1.5, 1.5, 1.5, 2])
+    with s_col1:
+        s_state = "PAUSED" if is_sched_paused else ("RUNNING" if is_sched_running else "STOPPED")
+        st.metric("Scheduler State", s_state)
+    with s_col2:
+        st.metric("Market Session", "OPEN" if sched_session_open else "CLOSED", help=sched_session_msg)
+    with s_col3:
+        st.metric("Scan Interval", f"{sched_status.get('interval_seconds', 60)}s")
+    with s_col4:
+        st.metric("Executions", sched_status.get("execution_count", 0))
+    with s_col5:
+        st.caption(f"**Session Info:** {sched_session_msg}")
+        if sched_status.get("next_run_time"):
+            st.caption(f"**Next Run:** `{sched_status.get('next_run_time')[:19]}`")
+
+    # Control buttons
+    b_col1, b_col2, b_col3 = st.columns([1, 1, 1.5])
+    with b_col1:
+        if is_sched_paused:
+            if st.button("▶️ Resume Scheduler", use_container_width=True):
+                api_client.resume_alert_scheduler(operator="StreamlitOperator", reason="Manual resume from UI")
+                st.rerun()
+        else:
+            if st.button("⏸️ Pause Scheduler", use_container_width=True):
+                api_client.pause_alert_scheduler(operator="StreamlitOperator", reason="Manual pause from UI")
+                st.rerun()
+    with b_col2:
+        if st.button("⚡ Trigger Scan Now", use_container_width=True, type="secondary"):
+            with st.spinner("Executing immediate alert scan cycle..."):
+                t_res = api_client.trigger_alert_scheduler(force=True, operator="StreamlitOperator")
+                if t_res and t_res.get("status") in ["COMPLETED", "SKIPPED_OVERLAPPING"]:
+                    st.success(f"Scan completed: {t_res.get('alerts_dispatched', 0)} alerts dispatched.")
+                    st.rerun()
+                else:
+                    st.error("Failed to trigger scan.")
+    with b_col3:
+        st.caption("Background scheduler runs periodically on Asia/Kolkata timezone with non-overlapping execution locks.")
+
+st.divider()
+
+# -----------------------------------------------------------------------------
 # 2. MAIN WORKSPACE TABS
 # -----------------------------------------------------------------------------
 tab_opps, tab_gate, tab_alerts, tab_rules, tab_audit = st.tabs([
@@ -210,6 +260,7 @@ with tab_gate:
 
         p_cap = st.number_input("Capital Override (₹)", value=2000000.0, step=100000.0, help="Optional portfolio capital base for sizing")
         p_notes = st.text_input("Opportunity Context Notes", value="Multi-Factor Breakout Confluence", key="p_nts")
+        p_req_inst = st.checkbox("Enforce Official Instrument Master Validation", value=False, help="Requires contract to match official instruments catalog with valid tick size and non-expired contract.", key="p_req_inst")
 
         eval_button = st.button("🛡️ Evaluate Independent Risk Gate", type="primary", use_container_width=True)
 
@@ -224,6 +275,7 @@ with tab_gate:
                 "target_price": float(p_target),
                 "capital_override": float(p_cap),
                 "context_notes": p_notes,
+                "require_instrument_master": p_req_inst,
             }
             with st.spinner("Running 12-rule independent risk validation pipeline..."):
                 assessment = api_client.assess_hypothetical_proposal(proposal_payload)

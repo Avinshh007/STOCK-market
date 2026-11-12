@@ -500,7 +500,7 @@ def probe():
         print(f"  -> Alerts Status: {alt_stat['module_15_status']} | Active Rules={len(rules_list)} | Rules Registered={alt_stat['total_rules_registered']}")
 
         # 52. Phase 9 Condition Scan & Multi-Factor Opportunity Dispatch
-        print("[53/57] Testing POST /api/v1/alerts/evaluate (Simulated Multi-Factor Scan)...")
+        print("[53/61] Testing POST /api/v1/alerts/evaluate (Simulated Multi-Factor Scan)...")
         res_scan = requests.post("http://127.0.0.1:8000/api/v1/alerts/evaluate", json={"symbol": "NIFTY 50", "timeframe": "15m"}, timeout=10)
         assert res_scan.status_code == 200
         scan_data = res_scan.json()
@@ -508,8 +508,30 @@ def probe():
         assert "data_provenance" in scan_data
         print(f"  -> Alert Scan: Evaluated {scan_data['total_rules_evaluated']} rules | Dispatched={scan_data['new_alerts_count']} | Suppressed={scan_data['suppressed_cooldown_count']} | Feed={scan_data['feed_status']}")
 
+        # Phase 9.1 Background Alert Scheduler & Operator Security Controls
+        print("[54/61] Testing Background Scheduler Telemetry & Controls (GET/POST /alerts/scheduler/*)...")
+        res_sched_stat = requests.get("http://127.0.0.1:8000/api/v1/alerts/scheduler/status", timeout=5)
+        assert res_sched_stat.status_code == 200
+        sched_data = res_sched_stat.json()
+        assert "is_running" in sched_data
+        assert "market_session_open" in sched_data
+
+        res_sched_pause = requests.post("http://127.0.0.1:8000/api/v1/alerts/scheduler/pause", json={"operator": "ProbeServer", "reason": "Diagnostic Pause"}, timeout=5)
+        assert res_sched_pause.status_code == 200
+        assert res_sched_pause.json()["is_paused"] is True
+
+        res_sched_resume = requests.post("http://127.0.0.1:8000/api/v1/alerts/scheduler/resume", json={"operator": "ProbeServer", "reason": "Diagnostic Resume"}, timeout=5)
+        assert res_sched_resume.status_code == 200
+        assert res_sched_resume.json()["is_paused"] is False
+
+        res_sched_trig = requests.post("http://127.0.0.1:8000/api/v1/alerts/scheduler/trigger", json={"force": True, "operator": "ProbeServer"}, timeout=15)
+        assert res_sched_trig.status_code == 200
+        trig_data = res_sched_trig.json()
+        assert trig_data["status"] in ["COMPLETED", "SKIPPED_OVERLAPPING"]
+        print(f"  -> Scheduler Telemetry: Running={sched_data['is_running']}, Session='{sched_data['market_session_message']}', Trigger Result='{trig_data['status']}'")
+
         # 53. Phase 9 Module 16 Risk Profile, Limits & Exposure
-        print("[54/57] Testing GET /api/v1/risk/status, GET /api/v1/risk/profile & GET /api/v1/risk/limits...")
+        print("[58/61] Testing GET /api/v1/risk/status, GET /api/v1/risk/profile & GET /api/v1/risk/limits...")
         res_rsk_stat = requests.get("http://127.0.0.1:8000/api/v1/risk/status", timeout=5)
         assert res_rsk_stat.status_code == 200
         assert res_rsk_stat.json()["module_16_status"] == "operational"
@@ -525,7 +547,7 @@ def probe():
         print(f"  -> Risk Status: {res_rsk_stat.json()['module_16_status']} | Profile={prof_data['profile_name']} (Cap=₹{prof_data['simulated_capital']:,.0f}) | Rem. Loss Allowance=₹{lim_data['remaining_daily_loss_allowance']:,.2f}")
 
         # 54. Phase 9 Independent Pre-Trade Risk Evaluation (12 Gates + Lot Sizing)
-        print("[55/57] Testing POST /api/v1/risk/assess (12-Gate Independent Pre-Trade Evaluation)...")
+        print("[59/61] Testing POST /api/v1/risk/assess (12-Gate Independent Pre-Trade Evaluation)...")
         prop_payload = {
             "symbol": "NIFTY 50",
             "direction": "BUY",
@@ -544,7 +566,7 @@ def probe():
         print(f"  -> Risk Gate Outcome: {assess_data['gate_decision']} | Lot Size={assess_data['lot_size']} | Sized Qty={assess_data['calculated_quantity']} | R:R={assess_data['reward_to_risk_ratio']:.2f} | Costs=₹{assess_data['estimated_costs']:.2f}")
 
         # 55. Phase 9 Emergency Kill Switch Trip & Manual Resumption
-        print("[56/57] Testing Emergency Kill Switch Trip, Proposal Blockage, and Manual Resumption...")
+        print("[60/61] Testing Emergency Kill Switch Trip, Proposal Blockage, and Manual Resumption...")
         res_trip = requests.post("http://127.0.0.1:8000/api/v1/safety/kill-switch", json={"operator": "ProbeServer", "reason": "Diagnostic Kill-Switch Test"}, timeout=5)
         assert res_trip.status_code == 200
         assert res_trip.json()["is_kill_switch_active"] is True
@@ -569,7 +591,7 @@ def probe():
         print("  -> Kill Switch Lifecycle: Activated -> Blocked Proposal -> Manually Resumed with Audit Trail OK")
 
         # 56. Verify Modules 15 & 16 in System Overview
-        print("[57/57] Verifying Modules 15 & 16 in System Overview...")
+        print("[61/61] Verifying Modules 15 & 16 in System Overview...")
         sys_res6 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
         assert sys_res6.status_code == 200
         modules6 = {m["module_number"]: m for m in sys_res6.json()["modules"]}
@@ -578,7 +600,7 @@ def probe():
         print(f"  -> Module 15 is OPERATIONAL: '{modules6[15]['status']}' ({modules6[15]['module_name']})")
         print(f"  -> Module 16 is OPERATIONAL: '{modules6[16]['status']}' ({modules6[16]['module_name']})")
 
-        print("\nAll 57 live probe checkpoints succeeded with 100% pass rate!")
+        print("\nAll 61 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

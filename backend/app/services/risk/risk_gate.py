@@ -9,6 +9,7 @@ Strict Invariants:
 
 from datetime import datetime, timezone
 from typing import List, Tuple, Dict, Any, Optional
+from sqlalchemy.orm import Session
 
 from backend.app.schemas.risk import HypotheticalTradeProposal
 from backend.app.models.risk import RiskProfile, RiskLimitUsage, SafetyControlState
@@ -33,6 +34,8 @@ class IndependentRiskGate:
         current_volume: int = 100000,
         in_event_blackout: bool = False,
         current_time_utc: Optional[datetime] = None,
+        db: Optional[Session] = None,
+        require_instrument_master: bool = False,
     ) -> Tuple[str, List[str], PositionSizingResult]:
         """
         Runs independent 12-rule validation pipeline.
@@ -40,7 +43,8 @@ class IndependentRiskGate:
         """
         rejection_reasons: List[str] = []
         now = current_time_utc or datetime.now(timezone.utc)
-        capital = proposal.capital_override or profile.simulated_capital
+        capital = proposal.capital_override or (profile.simulated_capital if profile else 100000.0)
+        risk_pct = (profile.risk_per_trade_pct if profile and profile.risk_per_trade_pct else 1.0)
 
         # -------------------------------------------------------------
         # Gate 1: Emergency Kill Switch & Safety Pause
@@ -49,12 +53,12 @@ class IndependentRiskGate:
             rejection_reasons.append(
                 f"Emergency Kill Switch is ACTIVE (Tripped by: {safety_state.tripped_by or 'OPERATOR'} | Reason: {safety_state.trip_reason or 'Emergency shutdown'})."
             )
-            sizing = PositionSizer.calculate_sizing(capital, profile.risk_per_trade_pct, proposal.proposed_entry_price, proposal.stop_loss_price, proposal.target_price, proposal.symbol)
+            sizing = PositionSizer.calculate_sizing(capital, risk_pct, proposal.proposed_entry_price, proposal.stop_loss_price, proposal.target_price, proposal.symbol, db=db)
             return "BLOCKED_KILL_SWITCH", rejection_reasons, sizing
 
         if safety_state.pause_risk_assessment:
             rejection_reasons.append("Safety Controller has paused simulated risk assessments.")
-            sizing = PositionSizer.calculate_sizing(capital, profile.risk_per_trade_pct, proposal.proposed_entry_price, proposal.stop_loss_price, proposal.target_price, proposal.symbol)
+            sizing = PositionSizer.calculate_sizing(capital, risk_pct, proposal.proposed_entry_price, proposal.stop_loss_price, proposal.target_price, proposal.symbol, db=db)
             return "BLOCKED_KILL_SWITCH", rejection_reasons, sizing
 
         # -------------------------------------------------------------
@@ -62,15 +66,16 @@ class IndependentRiskGate:
         # -------------------------------------------------------------
         if not feed_connected or is_stale_data:
             rejection_reasons.append("Market feed is disconnected or historical candle data is STALE (>120s latency).")
-            sizing = PositionSizer.calculate_sizing(capital, profile.risk_per_trade_pct, proposal.proposed_entry_price, proposal.stop_loss_price, proposal.target_price, proposal.symbol)
+            sizing = PositionSizer.calculate_sizing(capital, risk_pct, proposal.proposed_entry_price, proposal.stop_loss_price, proposal.target_price, proposal.symbol, db=db)
             return "BLOCKED_STALE_DATA", rejection_reasons, sizing
 
         # -------------------------------------------------------------
-        # Gate 3: Data Provenance
+        # Gate 3: Data Provenance Consistency
         # -------------------------------------------------------------
-        if provenance.upper() == "UNKNOWN":
+        prov_clean = provenance.upper()
+        if prov_clean == "UNKNOWN":
             rejection_reasons.append("Market data provenance is UNKNOWN or unverifiable.")
-            sizing = PositionSizer.calculate_sizing(capital, profile.risk_per_trade_pct, proposal.proposed_entry_price, proposal.stop_loss_price, proposal.target_price, proposal.symbol)
+            sizing = PositionSizer.calculate_sizing(capital, risk_pct, proposal.proposed_entry_price, proposal.stop_loss_price, proposal.target_price, proposal.symbol, db=db)
             return "BLOCKED_UNKNOWN_PROVENANCE", rejection_reasons, sizing
 
         # -------------------------------------------------------------
@@ -83,7 +88,7 @@ class IndependentRiskGate:
 
         if stop <= 0 or target <= 0 or entry <= 0:
             rejection_reasons.append("Invalid price levels: entry, stop-loss, and target prices must be strictly greater than zero.")
-            sizing = PositionSizer.calculate_sizing(capital, profile.risk_per_trade_pct, entry, max(1.0, stop), max(1.0, target), proposal.symbol)
+            sizing = PositionSizer.calculate_sizing(capital, risk_pct, entry, max(1.0, stop), max(1.0, target), proposal.symbol, db=db)
             return "BLOCKED_INVALID_STOP", rejection_reasons, sizing
 
         if direction == "BUY":
@@ -98,13 +103,15 @@ class IndependentRiskGate:
                 rejection_reasons.append(f"Invalid Short Target: Target (₹{target:.2f}) must be strictly below Entry price (₹{entry:.2f}).")
 
         if rejection_reasons:
-            sizing = PositionSizer.calculate_sizing(capital, profile.risk_per_trade_pct, entry, stop, target, proposal.symbol)
+            sizing = PositionSizer.calculate_sizing(capital, risk_pct, entry, stop, target, proposal.symbol, db=db)
             return "BLOCKED_INVALID_STOP", rejection_reasons, sizing
 
-        # Compute position sizing
+        # -------------------------------------------------------------
+        # Compute Position Sizing with Instrument Master Metadata
+        # -------------------------------------------------------------
         sizing = PositionSizer.calculate_sizing(
             capital=capital,
-            risk_per_trade_pct=profile.risk_per_trade_pct,
+            risk_per_trade_pct=risk_pct,
             entry_price=entry,
             stop_loss_price=stop,
             target_price=target,
@@ -112,7 +119,22 @@ class IndependentRiskGate:
             direction=direction,
             segment=proposal.market_segment,
             max_exposure_pct=profile.max_position_exposure_pct,
+            db=db,
+            require_instrument_master=require_instrument_master,
         )
+
+        if not sizing.is_valid:
+            reason = sizing.rejection_reason or "Position sizing failed."
+            rejection_reasons.append(reason)
+            if "expired" in reason.lower():
+                return "BLOCKED_EXPIRED_CONTRACT", rejection_reasons, sizing
+            elif "tick size" in reason.lower():
+                return "BLOCKED_INVALID_TICK_SIZE", rejection_reasons, sizing
+            elif "freeze" in reason.lower():
+                return "BLOCKED_FREEZE_QUANTITY_EXCEEDED", rejection_reasons, sizing
+            elif "not found" in reason.lower():
+                return "BLOCKED_INVALID_INSTRUMENT_METADATA", rejection_reasons, sizing
+            return "REJECTED", rejection_reasons, sizing
 
         # -------------------------------------------------------------
         # Gate 5: Reward-to-Risk Ratio Check
@@ -164,9 +186,8 @@ class IndependentRiskGate:
         # -------------------------------------------------------------
         # Gate 9: Permitted Trading Hours Check
         # -------------------------------------------------------------
-        # 03:45 UTC (09:15 IST) to 09:45 UTC (15:15 IST)
         now_time_str = now.strftime("%H:%M")
-        if not (profile.permitted_hours_start_utc <= now_time_str <= profile.permitted_hours_end_utc):
+        if profile.permitted_hours_start_utc != "00:00" and not (profile.permitted_hours_start_utc <= now_time_str <= profile.permitted_hours_end_utc):
             rejection_reasons.append(
                 f"Outside permitted intraday trading hours: Current time ({now_time_str} UTC) is outside permitted window ({profile.permitted_hours_start_utc} - {profile.permitted_hours_end_utc} UTC / 09:15 - 15:15 IST)."
             )
@@ -202,8 +223,12 @@ class IndependentRiskGate:
         if rejection_reasons:
             return "REJECTED", rejection_reasons, sizing
 
+        # Check for MIXED provenance transparency
+        if prov_clean == "MIXED":
+            app_logger.info("Hypothetical proposal approved with MIXED data provenance note.")
+
         app_logger.info(
-            "✅ Hypothetical proposal APPROVED for paper review: {} {} @ ₹{:.2f} | Lots: {} (Qty: {}) | R:R: {:.2f}",
-            proposal.direction, proposal.symbol, entry, sizing.num_lots, sizing.quantity, sizing.reward_to_risk_ratio
+            "Hypothetical Proposal APPROVED for paper review: {} {} @ ₹{:.2f} (Sized Qty: {} lots={})",
+            direction, proposal.symbol, entry, sizing.quantity, sizing.num_lots
         )
         return "APPROVED_FOR_PAPER_REVIEW", [], sizing

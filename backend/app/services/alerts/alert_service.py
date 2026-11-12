@@ -39,6 +39,7 @@ from backend.app.models.options import OptionsAnalyticsSnapshot
 from backend.app.models.news import MarketEvent
 from backend.app.services.market_bias.bias_service import MarketBiasService
 from backend.app.services.data_quality_service import DataQualityService
+from backend.app.services.data_freshness_service import DataFreshnessService
 from backend.app.services.simulated_feed_service import simulated_feed
 from backend.app.core.logging import app_logger
 
@@ -177,21 +178,23 @@ class AlertService:
             now = datetime.now(timezone.utc)
             mod15 = db.query(ModuleStatus).filter(ModuleStatus.module_number == 15).first()
             if mod15:
+                mod15.module_name = "Real-Time Alert Engine"
+                mod15.category = "Alerts"
                 mod15.status = "operational"
                 mod15.last_heartbeat = now
-                mod15.details = "Real-time alerting & independent pre-trade risk management operational"
+                mod15.details = "Real-time alerting & multi-factor trade opportunity notification engine"
             else:
                 mod15 = ModuleStatus(
                     module_number=15,
-                    module_name="Risk management",
-                    category="Risk Gate",
+                    module_name="Real-Time Alert Engine",
+                    category="Alerts",
                     status="operational",
                     last_heartbeat=now,
-                    details="Real-time alerting & independent pre-trade risk management operational",
+                    details="Real-time alerting & multi-factor trade opportunity notification engine",
                 )
                 db.add(mod15)
             db.commit()
-            app_logger.info("Module 15 (Risk management / Alerts) verified OPERATIONAL.")
+            app_logger.info("Module 15 (Real-Time Alert Engine) verified OPERATIONAL.")
         except Exception as exc:
             app_logger.error("Error seeding default alert rules: {}", exc)
             db.rollback()
@@ -341,10 +344,24 @@ class AlertService:
         candles_df = pd.DataFrame(c_dicts) if c_dicts else pd.DataFrame()
 
         current_price = float(candles_df.iloc[-1]["close"]) if not candles_df.empty else 24500.0
-        provenance = "SIMULATED"
+        provenance = "UNKNOWN"
         if not candles_df.empty:
             all_sim = all(c.is_simulated for c in candles)
-            provenance = "SIMULATED" if all_sim else "REAL"
+            any_sim = any(c.is_simulated for c in candles)
+            if all_sim:
+                provenance = "SIMULATED"
+            elif any_sim:
+                provenance = "MIXED"
+            else:
+                provenance = "REAL"
+
+        # Check source-specific candle freshness
+        if candles:
+            last_candle_ts = candles[-1].timestamp
+            timeframe_cat = "CANDLES_1M" if timeframe == "1m" else "CANDLES_HTF"
+            freshness_check = DataFreshnessService.evaluate_freshness(timeframe_cat, last_candle_ts)
+            if not freshness_check.is_fresh and freshness_check.status != "NEVER_UPDATED":
+                is_stale = True
 
         # 3. Calculate Indicators
         indicators_map = {}
@@ -477,6 +494,7 @@ class AlertService:
                 symbol=cand["symbol"],
                 category=cand["category"],
                 trigger_type=cand["trigger_type"],
+                direction=cand.get("direction"),
                 session_date=now.strftime("%Y-%m-%d"),
             )
 

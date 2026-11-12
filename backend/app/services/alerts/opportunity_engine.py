@@ -193,6 +193,14 @@ class OpportunityEngine:
             for opp in opportunities:
                 if opp["state"] == "CONFIRMED_ALERT":
                     opp["state"] = "PENDING_CONFIRMATION"
+                if provenance == "UNKNOWN":
+                    opp["evidence"].append("⚠️ Confirmation withheld: Data provenance is UNKNOWN.")
+                if is_stale_data or not feed_connected:
                     opp["evidence"].append("⚠️ Confirmation withheld: Market data is stale or feed is disconnected.")
+
+        # Transparency annotation for MIXED provenance
+        if provenance == "MIXED":
+            for opp in opportunities:
+                opp["evidence"].append("Data provenance is MIXED: combines verified live feeds with synthetic/fallback signals.")
 
         return opportunities

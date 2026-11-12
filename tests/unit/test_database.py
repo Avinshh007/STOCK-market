@@ -24,9 +24,14 @@ def test_modules_table_seeded(db_session: Session):
     assert upstox_mod is not None
     assert upstox_mod.module_name == "Upstox authentication"
 
-    risk_mod = db_session.query(ModuleStatus).filter_by(module_number=15).first()
+    alert_mod = db_session.query(ModuleStatus).filter_by(module_number=15).first()
+    assert alert_mod is not None
+    assert alert_mod.module_name == "Real-Time Alert Engine"
+    assert alert_mod.category == "Alerts"
+
+    risk_mod = db_session.query(ModuleStatus).filter_by(module_number=16).first()
     assert risk_mod is not None
-    assert risk_mod.module_name == "Risk management"
+    assert risk_mod.module_name == "Risk Management & Safety Guardrails"
     assert risk_mod.category == "Risk Gate"
 
 

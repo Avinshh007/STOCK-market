@@ -6,10 +6,14 @@ kill-switch controls, and Module 16 telemetry.
 
 import json
 import uuid
+import threading
+from zoneinfo import ZoneInfo
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
+
+KOLKATA_TZ = ZoneInfo("Asia/Kolkata")
 
 from backend.app.models.risk import (
     RiskProfile,
@@ -76,13 +80,15 @@ class RiskService:
             now = datetime.now(timezone.utc)
             mod16 = db.query(ModuleStatus).filter(ModuleStatus.module_number == 16).first()
             if mod16:
+                mod16.module_name = "Risk Management & Safety Guardrails"
+                mod16.category = "Risk Gate"
                 mod16.status = "operational"
                 mod16.last_heartbeat = now
                 mod16.details = "Independent pre-trade risk management gates, safety guardrails and emergency kill switch"
             else:
                 mod16 = ModuleStatus(
                     module_number=16,
-                    module_name="Safety guardrails",
+                    module_name="Risk Management & Safety Guardrails",
                     category="Risk Gate",
                     status="operational",
                     last_heartbeat=now,
@@ -90,15 +96,17 @@ class RiskService:
                 )
                 db.add(mod16)
             db.commit()
-            app_logger.info("Module 16 (Safety guardrails) verified OPERATIONAL.")
+            app_logger.info("Module 16 (Risk Management & Safety Guardrails) verified OPERATIONAL.")
         except Exception as exc:
             app_logger.error("Error seeding default risk controls: {}", exc)
             db.rollback()
 
+    _risk_lock = threading.RLock()
+
     @classmethod
     def get_or_create_daily_usage(cls, db: Session, session_date: Optional[str] = None) -> RiskLimitUsage:
-        """Retrieves or initializes daily limit usage tracking row."""
-        s_date = session_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        """Retrieves or initializes daily limit usage tracking row for Asia/Kolkata session date."""
+        s_date = session_date or datetime.now(KOLKATA_TZ).strftime("%Y-%m-%d")
         usage = db.query(RiskLimitUsage).filter(RiskLimitUsage.session_date == s_date).first()
         if not usage:
             usage = RiskLimitUsage(
@@ -116,7 +124,59 @@ class RiskService:
             db.add(usage)
             db.commit()
             db.refresh(usage)
+        else:
+            # Check if active lockout has expired
+            now_utc = datetime.now(timezone.utc)
+            if usage.is_lockout_active and usage.lockout_until:
+                l_until = usage.lockout_until if usage.lockout_until.tzinfo else usage.lockout_until.replace(tzinfo=timezone.utc)
+                if l_until <= now_utc:
+                    usage.is_lockout_active = False
+                    usage.consecutive_losses = 0
+                    db.commit()
+                    db.refresh(usage)
         return usage
+
+    @classmethod
+    def record_trade_outcome(
+        cls,
+        db: Session,
+        pnl: float,
+        session_date: Optional[str] = None,
+    ) -> RiskLimitUsage:
+        """Records simulated trade outcome and updates consecutive loss tracking and lockouts."""
+        with cls._risk_lock:
+            usage = cls.get_or_create_daily_usage(db, session_date=session_date)
+            profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
+            if not profile:
+                cls.seed_risk_if_empty(db)
+                profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
+
+            usage.simulated_realized_pnl += pnl
+            usage.total_trades_count += 1
+
+            if pnl < 0:
+                usage.losing_trades_count += 1
+                usage.consecutive_losses += 1
+                if usage.consecutive_losses >= profile.max_consecutive_losses:
+                    usage.is_lockout_active = True
+                    usage.lockout_until = datetime.now(timezone.utc) + timedelta(minutes=profile.loss_cooldown_minutes)
+                    app_logger.warning(
+                        "Consecutive loss safety lockout engaged! ({} losses, cooldown: {}m)",
+                        usage.consecutive_losses, profile.loss_cooldown_minutes
+                    )
+            else:
+                usage.consecutive_losses = 0
+
+            max_loss = profile.simulated_capital * (profile.max_daily_loss_pct / 100.0)
+            accum_loss = abs(min(0.0, usage.simulated_realized_pnl + usage.simulated_unrealized_pnl))
+            if accum_loss >= max_loss:
+                usage.is_loss_limit_reached = True
+                app_logger.warning("Daily loss budget exhausted! Accumulated loss: ₹{:.2f}", accum_loss)
+
+            usage.updated_at = datetime.now(timezone.utc)
+            db.commit()
+            db.refresh(usage)
+            return usage
 
     @classmethod
     def get_active_profile(cls, db: Session) -> RiskProfileResponse:
@@ -153,90 +213,105 @@ class RiskService:
         """
         Executes independent pre-trade evaluation of a hypothetical trade proposal.
         Strictly simulated; no broker order execution.
+        Thread-safe under concurrent requests via _risk_lock.
         """
-        profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
-        if not profile:
-            cls.seed_risk_if_empty(db)
+        with cls._risk_lock:
             profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
+            if not profile:
+                cls.seed_risk_if_empty(db)
+                profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
 
-        usage = cls.get_or_create_daily_usage(db)
-        safety_state = SafetyController.get_or_create_state(db)
+            usage = cls.get_or_create_daily_usage(db)
+            safety_state = SafetyController.get_or_create_state(db)
 
-        # Query feed status & freshness
-        quality = DataQualityService.get_summary(db=db, instrument_key="NSE_INDEX|Nifty 50")
-        feed_connected = getattr(simulated_feed, "is_running", True)
-        is_stale = quality.freshness_status == "STALE"
+            # Query feed status & freshness
+            quality = DataQualityService.get_summary(db=db, instrument_key="NSE_INDEX|Nifty 50")
+            feed_connected = getattr(simulated_feed, "is_running", True)
+            is_stale = quality.freshness_status == "STALE"
 
-        now = datetime.now(timezone.utc)
-        capital = proposal.capital_override or profile.simulated_capital
-        max_daily_loss = capital * (profile.max_daily_loss_pct / 100.0)
-        accum_loss = abs(min(0.0, usage.simulated_realized_pnl + usage.simulated_unrealized_pnl))
-        rem_daily_budget = max(0.0, max_daily_loss - accum_loss)
+            now = datetime.now(timezone.utc)
+            capital = proposal.capital_override or profile.simulated_capital
+            max_daily_loss = capital * (profile.max_daily_loss_pct / 100.0)
+            accum_loss = abs(min(0.0, usage.simulated_realized_pnl + usage.simulated_unrealized_pnl))
+            rem_daily_budget = max(0.0, max_daily_loss - accum_loss)
 
-        decision, reasons, sizing = IndependentRiskGate.evaluate_proposal(
-            proposal=proposal,
-            profile=profile,
-            usage=usage,
-            safety_state=safety_state,
-            feed_connected=feed_connected,
-            is_stale_data=is_stale,
-            provenance="SIMULATED",
-            current_time_utc=now,
-        )
+            provenance = getattr(proposal, "data_provenance", "SIMULATED") or "SIMULATED"
+            req_inst_master = getattr(proposal, "require_instrument_master", False) or False
 
-        assessment_uid = f"rsk_{uuid.uuid4().hex[:12]}"
-        is_appr = (decision == "APPROVED_FOR_PAPER_REVIEW")
+            decision, reasons, sizing = IndependentRiskGate.evaluate_proposal(
+                proposal=proposal,
+                profile=profile,
+                usage=usage,
+                safety_state=safety_state,
+                feed_connected=feed_connected,
+                is_stale_data=is_stale,
+                provenance=provenance,
+                current_time_utc=now,
+                db=db,
+                require_instrument_master=req_inst_master,
+            )
 
-        record = RiskAssessment(
-            assessment_id=assessment_uid,
-            symbol=proposal.symbol,
-            market_segment=proposal.market_segment,
-            direction=proposal.direction.upper(),
-            proposed_entry_price=proposal.proposed_entry_price,
-            stop_loss_price=proposal.stop_loss_price,
-            target_price=proposal.target_price,
-            calculated_quantity=sizing.quantity,
-            lot_size=sizing.lot_size,
-            max_monetary_loss=sizing.max_monetary_loss,
-            reward_to_risk_ratio=sizing.reward_to_risk_ratio,
-            estimated_costs=sizing.estimated_costs,
-            estimated_slippage=sizing.estimated_slippage,
-            current_simulated_exposure=usage.current_total_exposure,
-            remaining_daily_risk_allowance=round(rem_daily_budget, 2),
-            gate_decision=decision,
-            rejection_reasons_json=json.dumps(reasons),
-            is_approved=is_appr,
-            data_provenance="SIMULATED",
-            is_simulated=True,
-            assessed_at=now,
-        )
-        db.add(record)
-        db.commit()
-        db.refresh(record)
+            assessment_uid = f"rsk_{uuid.uuid4().hex[:12]}"
+            is_appr = (decision == "APPROVED_FOR_PAPER_REVIEW")
 
-        return RiskAssessmentResponse(
-            assessment_id=record.assessment_id,
-            symbol=record.symbol,
-            market_segment=record.market_segment,
-            direction=record.direction,
-            proposed_entry_price=record.proposed_entry_price,
-            stop_loss_price=record.stop_loss_price,
-            target_price=record.target_price,
-            calculated_quantity=record.calculated_quantity,
-            lot_size=record.lot_size,
-            max_monetary_loss=record.max_monetary_loss,
-            reward_to_risk_ratio=record.reward_to_risk_ratio,
-            estimated_costs=record.estimated_costs,
-            estimated_slippage=record.estimated_slippage,
-            current_simulated_exposure=record.current_simulated_exposure,
-            remaining_daily_risk_allowance=record.remaining_daily_risk_allowance,
-            gate_decision=record.gate_decision,
-            rejection_reasons=reasons,
-            is_approved=record.is_approved,
-            data_provenance=record.data_provenance,
-            is_simulated=record.is_simulated,
-            assessed_at=record.assessed_at,
-        )
+            # Concurrency & Exposure Reservation: Atomically track usage on approval
+            if is_appr:
+                usage.current_open_positions_count += 1
+                usage.current_total_exposure += sizing.notional_exposure
+                usage.updated_at = now
+                db.commit()
+                db.refresh(usage)
+
+            record = RiskAssessment(
+                assessment_id=assessment_uid,
+                symbol=proposal.symbol,
+                market_segment=proposal.market_segment,
+                direction=proposal.direction.upper(),
+                proposed_entry_price=proposal.proposed_entry_price,
+                stop_loss_price=proposal.stop_loss_price,
+                target_price=proposal.target_price,
+                calculated_quantity=sizing.quantity,
+                lot_size=sizing.lot_size,
+                max_monetary_loss=sizing.max_monetary_loss,
+                reward_to_risk_ratio=sizing.reward_to_risk_ratio,
+                estimated_costs=sizing.estimated_costs,
+                estimated_slippage=sizing.estimated_slippage,
+                current_simulated_exposure=usage.current_total_exposure,
+                remaining_daily_risk_allowance=round(rem_daily_budget, 2),
+                gate_decision=decision,
+                rejection_reasons_json=json.dumps(reasons),
+                is_approved=is_appr,
+                data_provenance=provenance,
+                is_simulated=provenance != "REAL",
+                assessed_at=now,
+            )
+            db.add(record)
+            db.commit()
+            db.refresh(record)
+
+            return RiskAssessmentResponse(
+                assessment_id=record.assessment_id,
+                symbol=record.symbol,
+                market_segment=record.market_segment,
+                direction=record.direction,
+                proposed_entry_price=record.proposed_entry_price,
+                stop_loss_price=record.stop_loss_price,
+                target_price=record.target_price,
+                calculated_quantity=record.calculated_quantity,
+                lot_size=record.lot_size,
+                max_monetary_loss=record.max_monetary_loss,
+                reward_to_risk_ratio=record.reward_to_risk_ratio,
+                estimated_costs=record.estimated_costs,
+                estimated_slippage=record.estimated_slippage,
+                current_simulated_exposure=record.current_simulated_exposure,
+                remaining_daily_risk_allowance=record.remaining_daily_risk_allowance,
+                gate_decision=record.gate_decision,
+                rejection_reasons=reasons,
+                is_approved=record.is_approved,
+                data_provenance=record.data_provenance,
+                is_simulated=record.is_simulated,
+                assessed_at=record.assessed_at,
+            )
 
     @classmethod
     def get_assessment_history(cls, db: Session, limit: int = 20) -> List[RiskAssessmentResponse]:

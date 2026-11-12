@@ -27,7 +27,21 @@ async def lifespan(app: FastAPI):
     init_database()
     app_logger.info("Database and subsystem registries initialized successfully.")
 
+    # Start background alert scheduler
+    try:
+        from backend.app.services.alerts.alert_scheduler_service import alert_scheduler
+        alert_scheduler.start_scheduler()
+    except Exception as exc:
+        app_logger.error("Failed to start background alert scheduler: {}", exc)
+
     yield
+
+    # Shutdown background alert scheduler
+    try:
+        from backend.app.services.alerts.alert_scheduler_service import alert_scheduler
+        alert_scheduler.shutdown_scheduler()
+    except Exception as exc:
+        app_logger.error("Failed to cleanly shut down alert scheduler: {}", exc)
 
     app_logger.info("Market Analyzer Backend shutting down gracefully.")
 
@@ -48,6 +62,7 @@ def create_application() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.ALLOWED_ORIGINS,
+        allow_origin_regex=settings.ALLOWED_ORIGINS_REGEX,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

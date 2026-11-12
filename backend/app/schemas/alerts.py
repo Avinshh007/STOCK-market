@@ -166,3 +166,49 @@ class AlertStatusResponse(BaseModel):
         "Alerts are NOT live trading recommendations, signals, or guarantees of price direction."
     )
     timestamp: datetime
+
+
+class AlertSchedulerStatusResponse(BaseModel):
+    """Telemetry status of the background APScheduler."""
+
+    is_running: bool
+    is_paused: bool
+    job_id: str
+    interval_seconds: int
+    target_symbols: List[str]
+    execution_count: int
+    next_run_time: Optional[str] = None
+    last_successful_run: Optional[str] = None
+    last_failed_run: Optional[str] = None
+    last_error: Optional[str] = None
+    total_alerts_dispatched: int
+    total_alerts_expired: int
+    market_session_open: bool
+    market_session_message: str
+
+
+class SchedulerControlRequest(BaseModel):
+    """Payload to pause or resume background scheduling."""
+
+    operator: str = Field("OPERATOR", min_length=3, description="Authenticated operator identity")
+    reason: Optional[str] = Field(None, description="Reason for pause/resume action")
+
+
+class SchedulerTriggerRequest(BaseModel):
+    """Payload to trigger an immediate scan iteration."""
+
+    force: bool = Field(True, description="Whether to bypass market hours restriction")
+    operator: str = Field("OPERATOR", min_length=3, description="Operator initiating trigger")
+
+
+class SchedulerTriggerResponse(BaseModel):
+    """Response returned after manual scan trigger."""
+
+    status: str
+    timestamp: str
+    alerts_dispatched: int
+    alerts_expired: int
+    session_open: bool
+    message: str
+    error: Optional[str] = None
+

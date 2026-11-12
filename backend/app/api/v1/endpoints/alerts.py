@@ -3,7 +3,8 @@ REST API endpoints for Real-Time Alerting, Trade Opportunity Notifications & Lif
 """
 
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Path, status
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException, Query, Path, Header, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
@@ -20,8 +21,14 @@ from backend.app.schemas.alerts import (
     AlertEvaluationResponse,
     AlertStatsResponse,
     AlertStatusResponse,
+    AlertSchedulerStatusResponse,
+    SchedulerControlRequest,
+    SchedulerTriggerRequest,
+    SchedulerTriggerResponse,
 )
 from backend.app.services.alerts.alert_service import AlertService
+from backend.app.services.alerts.alert_scheduler_service import alert_scheduler
+from backend.app.models.system import SystemAuditLog
 
 router = APIRouter(prefix="/alerts", tags=["Module 15 - Alerts & Opportunity Engine"])
 
@@ -132,6 +139,129 @@ def evaluate_alerts(
     db: Session = Depends(get_db),
 ) -> AlertEvaluationResponse:
     return AlertService.evaluate_and_dispatch(db, symbol=payload.symbol, timeframe=payload.timeframe)
+
+
+# =========================================================================
+# BACKGROUND SCHEDULER ENDPOINTS
+# =========================================================================
+
+@router.get(
+    "/scheduler/status",
+    response_model=AlertSchedulerStatusResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Background Alert Scheduler Telemetry",
+    description="Returns live operational status, interval, last run, and market session for the background scheduler.",
+)
+def get_scheduler_status() -> AlertSchedulerStatusResponse:
+    stat = alert_scheduler.get_status()
+    return AlertSchedulerStatusResponse(**stat)
+
+
+@router.post(
+    "/scheduler/pause",
+    response_model=AlertSchedulerStatusResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Pause Background Alert Scheduler",
+    description="Pauses execution of the background recurring market alert scanner.",
+)
+def pause_scheduler(
+    payload: SchedulerControlRequest = SchedulerControlRequest(),
+    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
+    db: Session = Depends(get_db),
+) -> AlertSchedulerStatusResponse:
+    operator = x_operator_id or payload.operator
+    if len(operator.strip()) < 3:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
+
+    try:
+        alert_scheduler.pause_scheduler(operator=operator)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    audit = SystemAuditLog(
+        event_type="SCHEDULER_CONTROL",
+        source=f"OPERATOR:{operator}",
+        message=f"Alert scheduler paused: {payload.reason or 'Manual operator request'}",
+        level="WARNING",
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(audit)
+    db.commit()
+
+    return AlertSchedulerStatusResponse(**alert_scheduler.get_status())
+
+
+@router.post(
+    "/scheduler/resume",
+    response_model=AlertSchedulerStatusResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Resume Background Alert Scheduler",
+    description="Resumes execution of the paused background recurring market alert scanner.",
+)
+def resume_scheduler(
+    payload: SchedulerControlRequest = SchedulerControlRequest(),
+    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
+    db: Session = Depends(get_db),
+) -> AlertSchedulerStatusResponse:
+    operator = x_operator_id or payload.operator
+    if len(operator.strip()) < 3:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
+
+    try:
+        alert_scheduler.resume_scheduler(operator=operator)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    audit = SystemAuditLog(
+        event_type="SCHEDULER_CONTROL",
+        source=f"OPERATOR:{operator}",
+        message=f"Alert scheduler resumed: {payload.reason or 'Manual operator request'}",
+        level="INFO",
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(audit)
+    db.commit()
+
+    return AlertSchedulerStatusResponse(**alert_scheduler.get_status())
+
+
+@router.post(
+    "/scheduler/trigger",
+    response_model=SchedulerTriggerResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Trigger Immediate Alert Scan",
+    description="Forces immediate execution of the market alert scan cycle.",
+)
+def trigger_scheduler_scan(
+    payload: SchedulerTriggerRequest = SchedulerTriggerRequest(),
+    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
+    db: Session = Depends(get_db),
+) -> SchedulerTriggerResponse:
+    operator = x_operator_id or payload.operator
+    if len(operator.strip()) < 3:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
+
+    res = alert_scheduler.trigger_now(db=db, force=payload.force, operator=operator)
+
+    audit = SystemAuditLog(
+        event_type="SCHEDULER_TRIGGER",
+        source=f"OPERATOR:{operator}",
+        message=f"Immediate scan triggered | force={payload.force} | Dispatched: {res.get('alerts_dispatched', 0)}",
+        level="INFO",
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(audit)
+    db.commit()
+
+    return SchedulerTriggerResponse(
+        status=res.get("status", "COMPLETED"),
+        timestamp=res.get("timestamp", datetime.now(timezone.utc).isoformat()),
+        alerts_dispatched=res.get("alerts_dispatched", 0),
+        alerts_expired=res.get("alerts_expired", 0),
+        session_open=res.get("session_open", False),
+        message=res.get("message", ""),
+        error=res.get("error"),
+    )
 
 
 @router.get(

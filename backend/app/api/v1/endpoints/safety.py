@@ -2,7 +2,8 @@
 REST API endpoints for Safety Controls & Emergency Kill Switch (Module 16).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Header, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
@@ -37,8 +38,13 @@ def get_safety_status(db: Session = Depends(get_db)) -> SafetyControlStatusRespo
 )
 def update_safety_controls(
     payload: SafetyControlUpdateRequest,
+    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
     db: Session = Depends(get_db),
 ) -> SafetyControlStatusResponse:
+    operator = x_operator_id or payload.operator
+    if len(operator.strip()) < 3:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
+    payload.operator = operator
     return RiskService.update_safety_controls(db, payload)
 
 
@@ -51,8 +57,13 @@ def update_safety_controls(
 )
 def trip_kill_switch(
     payload: KillSwitchRequest,
+    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
     db: Session = Depends(get_db),
 ) -> SafetyControlStatusResponse:
+    operator = x_operator_id or payload.operator
+    if len(operator.strip()) < 3:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
+    payload.operator = operator
     return RiskService.trip_kill_switch(db, payload)
 
 
@@ -65,8 +76,13 @@ def trip_kill_switch(
 )
 def resume_operations(
     payload: ResumeRequest,
+    x_operator_id: Optional[str] = Header(None, alias="X-Operator-ID"),
     db: Session = Depends(get_db),
 ) -> SafetyControlStatusResponse:
+    operator = x_operator_id or payload.operator
+    if len(operator.strip()) < 3:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Operator identity must be at least 3 characters.")
+    payload.operator = operator
     ok, msg, state = RiskService.resume_operations(db, payload)
     if not ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)

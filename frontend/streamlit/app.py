@@ -5,7 +5,7 @@ Main dashboard and landing page.
 
 import streamlit as st
 import pandas as pd
-from frontend.streamlit.config import APP_TITLE, PAGE_ICON
+from frontend.streamlit.config import APP_TITLE, PAGE_ICON, BACKEND_API_BASE_URL
 from frontend.streamlit.api_client import api_client
 from frontend.streamlit.components.header import render_header
 from frontend.streamlit.components.metrics import render_system_metrics, render_status_pill
@@ -24,7 +24,7 @@ render_header("Executive Trading Intelligence Cockpit")
 # Sidebar
 with st.sidebar:
     st.header("⚙️ Control Panel")
-    st.info("**Backend API URL**\n`http://127.0.0.1:8000/api/v1`")
+    st.info(f"**Backend API URL**\n`{BACKEND_API_BASE_URL}`")
     
     if st.button("🔄 Refresh Data", use_container_width=True):
         st.rerun()
@@ -51,14 +51,15 @@ is_connected = api_client.check_connection()
 
 if not is_connected:
     st.error(
-        """
+        f"""
         🚨 **Backend Service Disconnected!**
         
-        Unable to communicate with the FastAPI backend at `http://127.0.0.1:8000/api/v1`.
+        Unable to communicate with the FastAPI backend at `{BACKEND_API_BASE_URL}`.
         Please verify that the backend server is running:
         ```bash
-        python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+        python -m uvicorn backend.app.main:app --host localhost --port 8000 --reload
         ```
+        Or configure `BACKEND_API_BASE_URL` in your `.env` or shell environment.
         """
     )
     st.stop()

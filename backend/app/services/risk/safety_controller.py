@@ -10,6 +10,7 @@ from typing import Optional, Tuple
 from sqlalchemy.orm import Session
 
 from backend.app.models.risk import SafetyControlState, KillSwitchEvent, RiskLimitUsage
+from backend.app.models.system import SystemAuditLog
 from backend.app.core.logging import app_logger
 
 
@@ -70,6 +71,15 @@ class SafetyController:
             timestamp=datetime.now(timezone.utc),
         )
         db.add(event)
+
+        audit = SystemAuditLog(
+            event_type="KILL_SWITCH_TRIPPED",
+            source=f"OPERATOR:{operator}",
+            message=f"Emergency kill switch activated: {reason}",
+            level="CRITICAL",
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add(audit)
         db.commit()
         db.refresh(state)
 
@@ -104,6 +114,15 @@ class SafetyController:
             timestamp=datetime.now(timezone.utc),
         )
         db.add(event)
+
+        audit = SystemAuditLog(
+            event_type="KILL_SWITCH_RESUMED",
+            source=f"OPERATOR:{operator}",
+            message=f"Kill switch resumed: {reason} (Ack: {acknowledgement})",
+            level="INFO",
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add(audit)
         db.commit()
         db.refresh(state)
 
@@ -130,6 +149,15 @@ class SafetyController:
             state.pause_risk_assessment = pause_risk_assessment
 
         state.updated_at = datetime.now(timezone.utc)
+
+        audit = SystemAuditLog(
+            event_type="SAFETY_PAUSE_UPDATE",
+            source=f"OPERATOR:{operator}",
+            message=f"Safety pauses updated: alerts={state.pause_all_alerts}, opps={state.pause_opportunity_alerts}, risk={state.pause_risk_assessment} | Reason: {reason or 'None'}",
+            level="WARNING",
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add(audit)
         db.commit()
         db.refresh(state)
         app_logger.info(

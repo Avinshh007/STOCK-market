@@ -219,12 +219,12 @@ def test_options_breakout_invariant():
 # =====================================================================
 
 def test_lifecycle_fingerprinting_and_suppression(db_session: Session):
-    """Verify MD5 fingerprinting, deduplication window, cooldown suppression and severity escalation bypass."""
+    """Verify SHA-256 fingerprinting, deduplication window, cooldown suppression and severity escalation bypass."""
     symbol = "NIFTY 50"
     category = "MARKET_BIAS"
     trigger = "STRONG_BULLISH_BIAS"
     fp = AlertLifecycleManager.generate_fingerprint(symbol, category, trigger)
-    assert len(fp) == 32
+    assert len(fp) == 64
 
     # Initially, no prior alert -> should NOT suppress
     suppressed, reason = AlertLifecycleManager.should_suppress_alert(db_session, fp, new_severity="MEDIUM", cooldown_minutes=15)
