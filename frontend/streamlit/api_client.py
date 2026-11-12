@@ -1233,6 +1233,214 @@ class BackendAPIClient:
             pass
         return None
 
+    # --- Phase 10: Daily Intelligence & Operations ---
+
+    def _auth_headers(self, token: Optional[str] = None) -> Dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return headers
+
+    def get_morning_brief_latest(self) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.get(f"{self.base_url}/operations/morning-brief/latest", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def generate_morning_brief(self, symbols: Optional[List[str]] = None, force_refresh: bool = False, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(
+                f"{self.base_url}/operations/morning-brief/generate",
+                json={"symbols": symbols or ["NIFTY 50", "BANK NIFTY"], "force_refresh": force_refresh},
+                headers=self._auth_headers(token),
+                timeout=self.timeout,
+            )
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_eod_summary_latest(self) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.get(f"{self.base_url}/operations/eod-summary/latest", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def generate_eod_summary(self, symbols: Optional[List[str]] = None, force_refresh: bool = False, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(
+                f"{self.base_url}/operations/eod-summary/generate",
+                json={"symbols": symbols or ["NIFTY 50", "BANK NIFTY"], "force_refresh": force_refresh},
+                headers=self._auth_headers(token),
+                timeout=self.timeout,
+            )
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_intraday_monitor_status(self) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.get(f"{self.base_url}/operations/intraday-monitor/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def run_intraday_monitor_cycle(self, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(
+                f"{self.base_url}/operations/intraday-monitor/cycle",
+                headers=self._auth_headers(token),
+                timeout=self.timeout,
+            )
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_operational_jobs(self) -> List[Dict[str, Any]]:
+        try:
+            res = requests.get(f"{self.base_url}/operations/jobs", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def get_job_history(self, job_id: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        try:
+            params = {"limit": limit}
+            if job_id:
+                params["job_id"] = job_id
+            res = requests.get(f"{self.base_url}/operations/jobs/history", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def trigger_operational_job(self, job_id: str, force: bool = True, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(
+                f"{self.base_url}/operations/jobs/{job_id}/trigger",
+                params={"force": force},
+                headers=self._auth_headers(token),
+                timeout=self.timeout,
+            )
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_prediction_eval(self, symbol: str = "NIFTY 50") -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.get(f"{self.base_url}/operations/prediction-eval/latest", params={"symbol": symbol}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def run_prediction_eval(self, symbols: Optional[List[str]] = None, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(
+                f"{self.base_url}/operations/prediction-eval/run",
+                params={"symbols": symbols or ["NIFTY 50", "BANK NIFTY"]},
+                headers=self._auth_headers(token),
+                timeout=self.timeout,
+            )
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_journal_entries(
+        self,
+        session_date: Optional[str] = None,
+        symbol: Optional[str] = None,
+        status: Optional[str] = None,
+        direction: Optional[str] = None,
+        limit: int = 100,
+    ) -> List[Dict[str, Any]]:
+        try:
+            params: Dict[str, Any] = {"limit": limit}
+            if session_date:
+                params["session_date"] = session_date
+            if symbol:
+                params["symbol"] = symbol
+            if status:
+                params["status"] = status
+            if direction:
+                params["direction"] = direction
+            res = requests.get(f"{self.base_url}/operations/journal", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def get_journal_summary(self, session_date: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            params = {}
+            if session_date:
+                params["session_date"] = session_date
+            res = requests.get(f"{self.base_url}/operations/journal/summary", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def create_journal_entry(self, data: Dict[str, Any], token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(
+                f"{self.base_url}/operations/journal",
+                json=data,
+                headers=self._auth_headers(token),
+                timeout=self.timeout,
+            )
+            if res.status_code == 201:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def update_journal_entry(self, entry_id: str, data: Dict[str, Any], token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.put(
+                f"{self.base_url}/operations/journal/{entry_id}",
+                json=data,
+                headers=self._auth_headers(token),
+                timeout=self.timeout,
+            )
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_operations_health(self) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.get(f"{self.base_url}/operations/system-health", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()

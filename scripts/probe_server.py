@@ -619,7 +619,7 @@ def probe():
         print("  -> Kill Switch Lifecycle: Activated -> Blocked Proposal -> Manually Resumed with Audit Trail OK")
 
         # 56. Verify Modules 15 & 16 in System Overview
-        print("[61/65] Verifying Modules 15 & 16 in System Overview...")
+        print("[61/68] Verifying Modules 15 & 16 in System Overview...")
         sys_res6 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
         assert sys_res6.status_code == 200
         modules6 = {m["module_number"]: m for m in sys_res6.json()["modules"]}
@@ -628,7 +628,126 @@ def probe():
         print(f"  -> Module 15 is OPERATIONAL: '{modules6[15]['status']}' ({modules6[15]['module_name']})")
         print(f"  -> Module 16 is OPERATIONAL: '{modules6[16]['status']}' ({modules6[16]['module_name']})")
 
-        print("\nAll 65 live probe checkpoints succeeded with 100% pass rate!")
+        # ---------------------------------------------------------------------
+        # PHASE 10: Market Monitoring, Daily Automation & Intelligence Operations
+        # ---------------------------------------------------------------------
+
+        # 57. Morning Market Brief Generation & Latest Retrieval
+        print("[62/68] Testing Morning Market Brief (POST /operations/morning-brief/generate & GET /latest)...")
+        res_mb_gen = requests.post(
+            "http://127.0.0.1:8000/api/v1/operations/morning-brief/generate",
+            json={"force_refresh": True, "symbols": ["NIFTY 50", "BANK NIFTY"]},
+            headers=auth_headers,
+            timeout=10,
+        )
+        assert res_mb_gen.status_code == 200
+        mb_data = res_mb_gen.json()
+        assert mb_data["report_type"] == "MORNING_BRIEF"
+        assert "Morning Brief" in mb_data["headline"]
+
+        res_mb_latest = requests.get("http://127.0.0.1:8000/api/v1/operations/morning-brief/latest", timeout=5)
+        assert res_mb_latest.status_code == 200
+        print(f"  -> Morning Brief OK: ID={mb_data['report_id']}, Headline='{mb_data['headline'][:60]}...', Prov={mb_data['provenance']}")
+
+        # 58. Intraday Market Monitoring Cycle
+        print("[63/68] Testing Intraday Monitoring Cycle (POST /operations/intraday-monitor/cycle)...")
+        res_mon = requests.post("http://127.0.0.1:8000/api/v1/operations/intraday-monitor/cycle", headers=auth_headers, timeout=10)
+        assert res_mon.status_code == 200
+        mon_data = res_mon.json()
+        assert "symbols_monitored" in mon_data
+        print(f"  -> Intraday Monitor OK: Symbols={mon_data['symbols_monitored']}, Duration={mon_data['last_cycle_duration_ms']:.1f}ms, Freshness={mon_data['data_freshness_status']}")
+
+        # 59. Operational Background Scheduler 7 Jobs Inventory & Trigger
+        print("[64/68] Testing Operational Background Scheduler (GET /operations/jobs & POST /trigger)...")
+        res_jobs = requests.get("http://127.0.0.1:8000/api/v1/operations/jobs", timeout=5)
+        assert res_jobs.status_code == 200
+        jobs_list = res_jobs.json()
+        assert len(jobs_list) == 7
+        job_ids = [j["job_id"] for j in jobs_list]
+        assert "morning_prep_job" in job_ids
+        assert "nse_market_alert_scan" in job_ids
+        assert "eod_summary_job" in job_ids
+
+        # Trigger on-demand job with operator token
+        res_job_trig = requests.post("http://127.0.0.1:8000/api/v1/operations/jobs/morning_prep_job/trigger?force=true", headers=auth_headers, timeout=10)
+        assert res_job_trig.status_code == 200
+        assert res_job_trig.json()["status"] == "SUCCESS"
+        print(f"  -> Operational Jobs OK: Registered={len(jobs_list)} jobs, Trigger morning_prep_job='{res_job_trig.json()['status']}'")
+
+        # 60. Evening EOD Market Summary
+        print("[65/68] Testing Evening Market Summary (POST /operations/eod-summary/generate & GET /latest)...")
+        res_eod_gen = requests.post(
+            "http://127.0.0.1:8000/api/v1/operations/eod-summary/generate",
+            json={"force_refresh": True, "symbols": ["NIFTY 50", "BANK NIFTY"]},
+            headers=auth_headers,
+            timeout=10,
+        )
+        assert res_eod_gen.status_code == 200
+        eod_data = res_eod_gen.json()
+        assert eod_data["report_type"] == "EOD_SUMMARY"
+        assert "EOD Summary" in eod_data["headline"]
+        print(f"  -> EOD Summary OK: ID={eod_data['report_id']}, Headline='{eod_data['headline'][:60]}...', Prov={eod_data['provenance']}")
+
+        # 61. Multi-Horizon Prediction Evaluation
+        print("[66/68] Testing Multi-Horizon Prediction Evaluation (POST /operations/prediction-eval/run)...")
+        res_pred = requests.post(
+            "http://127.0.0.1:8000/api/v1/operations/prediction-eval/run?symbols=NIFTY+50",
+            headers=auth_headers,
+            timeout=10,
+        )
+        assert res_pred.status_code == 200
+        pred_data = res_pred.json()
+        assert "per_symbol_results" in pred_data
+        assert pred_data["guardrail_verification"]["insufficient_data_classified_as_incorrect"] is False
+        print(f"  -> Prediction Evaluation OK: Evaluated={pred_data['evaluable_observations']}, Insufficient Data={pred_data['insufficient_data_observations']} (Excluded from denominator)")
+
+        # 62. Daily Trading Journal CRUD & Performance Summary
+        print("[67/68] Testing Daily Trading Journal (POST /operations/journal, PUT, GET /summary)...")
+        journal_payload = {
+            "symbol": "NIFTY 50",
+            "direction": "LONG",
+            "proposed_entry_price": 24500.0,
+            "executed_entry_price": 24500.0,
+            "stop_loss_price": 24400.0,
+            "target_price": 24700.0,
+            "quantity": 25,
+            "technical_setup_notes": "Live probe diagnostic paper entry",
+        }
+        res_jrn_create = requests.post("http://127.0.0.1:8000/api/v1/operations/journal", json=journal_payload, headers=auth_headers, timeout=5)
+        assert res_jrn_create.status_code == 201
+        j_data = res_jrn_create.json()
+        assert j_data["is_hypothetical"] is True
+        assert j_data["provenance"] == "SIMULATED"
+        entry_uid = j_data["entry_id"]
+
+        # Close entry at target
+        res_jrn_update = requests.put(
+            f"http://127.0.0.1:8000/api/v1/operations/journal/{entry_uid}",
+            json={"status": "CLOSED_PAPER", "exit_price": 24700.0, "exit_reason": "TARGET", "lessons_learned": "Target reached nominally"},
+            headers=auth_headers,
+            timeout=5,
+        )
+        assert res_jrn_update.status_code == 200
+        assert res_jrn_update.json()["realized_pnl"] == 5000.0
+
+        # Query summary
+        res_jrn_sum = requests.get("http://127.0.0.1:8000/api/v1/operations/journal/summary", timeout=5)
+        assert res_jrn_sum.status_code == 200
+        j_sum = res_jrn_sum.json()
+        assert j_sum["closed_trades"] >= 1
+        assert "HYPOTHETICAL SIMULATED PAPER ASSESSMENTS" in j_sum["disclaimer"]
+        print(f"  -> Trading Journal OK: Entry={entry_uid}, Realized PnL=₹{res_jrn_update.json()['realized_pnl']:+,.2f}, Total Closed={j_sum['closed_trades']}, WinRate={j_sum['win_rate_pct']:.1f}%")
+
+        # 63. Operations System Health Audit
+        print("[68/68] Testing System Operations Health Audit (GET /operations/system-health)...")
+        res_op_health = requests.get("http://127.0.0.1:8000/api/v1/operations/system-health", timeout=5)
+        assert res_op_health.status_code == 200
+        op_h_data = res_op_health.json()
+        assert op_h_data["status"] in ("HEALTHY", "DEGRADED", "CRITICAL")
+        assert op_h_data["database"]["status"] == "HEALTHY"
+        print(f"  -> Operations Health OK: Status={op_h_data['status']}, Database={op_h_data['database']['status']} ({op_h_data['database']['latency_ms']}ms), Scheduler={op_h_data['scheduler']['is_running']}")
+
+        print("\nAll 68 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

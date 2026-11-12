@@ -142,8 +142,10 @@ class RiskService:
         db: Session,
         pnl: float,
         session_date: Optional[str] = None,
+        exposure_released: Optional[float] = None,
+        release_position: bool = True,
     ) -> RiskLimitUsage:
-        """Records simulated trade outcome and updates consecutive loss tracking and lockouts."""
+        """Records simulated trade outcome, updates consecutive loss tracking and lockouts, and releases position reservations."""
         with cls._risk_lock:
             usage = cls.get_or_create_daily_usage(db, session_date=session_date)
             profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
@@ -153,6 +155,12 @@ class RiskService:
 
             usage.simulated_realized_pnl += pnl
             usage.total_trades_count += 1
+
+            if release_position and usage.current_open_positions_count > 0:
+                usage.current_open_positions_count -= 1
+
+            if exposure_released is not None and exposure_released > 0:
+                usage.current_total_exposure = max(0.0, usage.current_total_exposure - exposure_released)
 
             if pnl < 0:
                 usage.losing_trades_count += 1

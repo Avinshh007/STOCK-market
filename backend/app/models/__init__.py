@@ -45,6 +45,11 @@ from backend.app.models.risk import (
     KillSwitchEvent,
 )
 from backend.app.models.operator import OperatorUser, OperatorSession
+from backend.app.models.operations import (
+    DailyMarketReport,
+    TradingJournalEntry,
+    SchedulerJobExecutionLog,
+)
 
 __all__ = [
     "SystemAuditLog",
@@ -91,4 +96,7 @@ __all__ = [
     "KillSwitchEvent",
     "OperatorUser",
     "OperatorSession",
+    "DailyMarketReport",
+    "TradingJournalEntry",
+    "SchedulerJobExecutionLog",
 ]
