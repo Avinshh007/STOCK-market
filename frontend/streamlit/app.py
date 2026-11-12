@@ -39,6 +39,7 @@ with st.sidebar:
         - **🔑 Upstox Authentication**: OAuth session & status
         - **🎯 Instrument Master**: Equities, F&O search
         - **📈 Market Data Monitor**: Multi-timeframe charts & live feed
+        - **📊 Technical Analysis**: Indicators, S/R, Pivots & Patterns
         """
     )
     st.markdown("---")

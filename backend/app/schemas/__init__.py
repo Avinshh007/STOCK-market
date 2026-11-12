@@ -35,6 +35,18 @@ from backend.app.schemas.market_data import (
     DataQualitySummaryResponse,
     SimulationControlResponse,
 )
+from backend.app.schemas.analytics import (
+    IndicatorPointSchema,
+    IndicatorsQueryResponse,
+    PivotsResponse,
+    SupportResistanceZone,
+    SwingPoint,
+    SupportResistanceResponse,
+    CandlePatternItem,
+    CandlePatternsResponse,
+    TrendClassificationResponse,
+    MarketStructureOverviewResponse,
+)
 
 __all__ = [
     "HealthCheckResponse",
@@ -61,4 +73,14 @@ __all__ = [
     "DataQualityLogSchema",
     "DataQualitySummaryResponse",
     "SimulationControlResponse",
+    "IndicatorPointSchema",
+    "IndicatorsQueryResponse",
+    "PivotsResponse",
+    "SupportResistanceZone",
+    "SwingPoint",
+    "SupportResistanceResponse",
+    "CandlePatternItem",
+    "CandlePatternsResponse",
+    "TrendClassificationResponse",
+    "MarketStructureOverviewResponse",
 ]

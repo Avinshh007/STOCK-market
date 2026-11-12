@@ -4,6 +4,7 @@ from backend.app.models.intelligence import IntelligenceSource
 from backend.app.models.upstox import UpstoxToken
 from backend.app.models.instrument import Instrument, InstrumentSyncMeta
 from backend.app.models.market_data import MarketCandle, DataQualityLog, MarketFeedState
+from backend.app.models.market_structure import MarketStructureLevel, DetectedCandlePattern
 
 __all__ = [
     "SystemAuditLog",
@@ -15,4 +16,6 @@ __all__ = [
     "MarketCandle",
     "DataQualityLog",
     "MarketFeedState",
+    "MarketStructureLevel",
+    "DetectedCandlePattern",
 ]

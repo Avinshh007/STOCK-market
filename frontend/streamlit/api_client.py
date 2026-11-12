@@ -278,6 +278,97 @@ class BackendAPIClient:
         except Exception:
             return False
 
+    # --- Analytics & Technical Indicators Endpoints ---
+
+    def get_indicators(
+        self,
+        instrument_key: str = "NSE_INDEX|Nifty 50",
+        timeframe: str = "5m",
+        limit: int = 250,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries computed technical indicators."""
+        params = {"instrument_key": instrument_key, "timeframe": timeframe, "limit": limit}
+        try:
+            res = requests.get(f"{self.base_url}/analytics/indicators", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_market_structure(
+        self,
+        instrument_key: str = "NSE_INDEX|Nifty 50",
+        timeframe: str = "5m",
+    ) -> Optional[Dict[str, Any]]:
+        """Queries complete market structure summary."""
+        params = {"instrument_key": instrument_key, "timeframe": timeframe}
+        try:
+            res = requests.get(f"{self.base_url}/analytics/market-structure", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_support_resistance(
+        self,
+        instrument_key: str = "NSE_INDEX|Nifty 50",
+        timeframe: str = "5m",
+        window: int = 2,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries confirmed support and resistance zones."""
+        params = {"instrument_key": instrument_key, "timeframe": timeframe, "window": window}
+        try:
+            res = requests.get(f"{self.base_url}/analytics/support-resistance", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_pivots(self, instrument_key: str = "NSE_INDEX|Nifty 50") -> Optional[Dict[str, Any]]:
+        """Queries daily pivot points."""
+        params = {"instrument_key": instrument_key}
+        try:
+            res = requests.get(f"{self.base_url}/analytics/pivots", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_candle_patterns(
+        self,
+        instrument_key: str = "NSE_INDEX|Nifty 50",
+        timeframe: str = "5m",
+        limit: int = 200,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries detected candlestick patterns."""
+        params = {"instrument_key": instrument_key, "timeframe": timeframe, "limit": limit}
+        try:
+            res = requests.get(f"{self.base_url}/analytics/candle-patterns", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_trend(
+        self,
+        instrument_key: str = "NSE_INDEX|Nifty 50",
+        timeframe: str = "5m",
+    ) -> Optional[Dict[str, Any]]:
+        """Queries multi-factor trend classification."""
+        params = {"instrument_key": instrument_key, "timeframe": timeframe}
+        try:
+            res = requests.get(f"{self.base_url}/analytics/trend", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()

@@ -88,6 +88,18 @@ class ResourceNotFoundError(MarketAnalyzerException):
         )
 
 
+class ValidationError(MarketAnalyzerException):
+    """Raised when request data fails semantic business validation."""
+
+    def __init__(self, message: str = "Validation failed", details: Optional[Dict[str, Any]] = None):
+        super().__init__(
+            message=message,
+            code="VALIDATION_ERROR",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            details=details,
+        )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Registers standard application-wide exception handlers on FastAPI instance."""
 

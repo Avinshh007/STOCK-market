@@ -155,6 +155,12 @@ cp config/.env.example .env
 - Market Feed Status: [http://127.0.0.1:8000/api/v1/market/status](http://127.0.0.1:8000/api/v1/market/status)
 - Market Candles: [http://127.0.0.1:8000/api/v1/market/candles?instrument_key=NSE_INDEX|Nifty+50&timeframe=1m](http://127.0.0.1:8000/api/v1/market/candles?instrument_key=NSE_INDEX|Nifty+50&timeframe=1m)
 - WebSocket Streaming: `ws://127.0.0.1:8000/api/v1/market/ws`
+- Technical Indicators: [http://127.0.0.1:8000/api/v1/analytics/indicators?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m](http://127.0.0.1:8000/api/v1/analytics/indicators?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m)
+- Daily Pivots: [http://127.0.0.1:8000/api/v1/analytics/pivots?instrument_key=NSE_INDEX|Nifty+50](http://127.0.0.1:8000/api/v1/analytics/pivots?instrument_key=NSE_INDEX|Nifty+50)
+- Support & Resistance: [http://127.0.0.1:8000/api/v1/analytics/support-resistance?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m](http://127.0.0.1:8000/api/v1/analytics/support-resistance?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m)
+- Candlestick Patterns: [http://127.0.0.1:8000/api/v1/analytics/candle-patterns?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m](http://127.0.0.1:8000/api/v1/analytics/candle-patterns?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m)
+- Trend Classification: [http://127.0.0.1:8000/api/v1/analytics/trend?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m](http://127.0.0.1:8000/api/v1/analytics/trend?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m)
+- Market Structure Overview: [http://127.0.0.1:8000/api/v1/analytics/market-structure?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m](http://127.0.0.1:8000/api/v1/analytics/market-structure?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m)
 
 ### Start the Streamlit Dashboard
 ```powershell
@@ -166,6 +172,7 @@ cp config/.env.example .env
   - Page 3: 🔑 Upstox Authentication
   - Page 4: 🎯 Instrument Master
   - Page 5: 📈 Market Data Monitor (Candlestick & Volume Charts, Live Feed)
+  - Page 6: 📊 Technical Analysis (Multi-Indicator Overlays, Pivots, S/R Zones & Patterns)
 
 ---
 
@@ -192,13 +199,29 @@ Run the comprehensive pytest suite:
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-All 17 tests validate:
+All 83 unit and integration tests validate:
 - Configuration parsing and CORS policy
 - SQLite engine initialization and table seeding
 - Health, DB ping, and detailed latency metrics
 - 22 architectural modules sequence and statuses
 - Market Intelligence Source Registry filtering and toggling
 - Domain exception handling and structured logging
+- Upstox OAuth token encryption and lifecycle
+- Instrument master download, parsing, and full-text search
+- Multi-timeframe historical candles and candle resampling
+- Simulated live feed WebSocket streaming and staleness tracking
+- Data quality validation (OHLC validity, sequence, duplicate rejection)
+- Moving averages (EMA 9, 20, 50, 200, SMA 20, 50, 200) with zero look-ahead bias
+- Momentum indicators (RSI 14, MACD 12/26/9, ROC 14)
+- Volatility (ATR 14, Bollinger Bands 20/2, Annualized Historical Volatility)
+- Volume & Trend (VWAP daily reset, RVOL, Supertrend 10/3.0)
+- Market Structure (PDH/PDL, PWH/PWL, Classic Floor & Fibonacci Pivots)
+- Confirmed Swing Highs/Lows confirmed strictly at bar i + window
+- S/R clustering and touch strength scoring
+- Opening Range (30m) & Gap Classification (FULL_GAP_UP, PARTIAL_GAP, FLAT)
+- Candlestick pattern recognition (Doji, Hammer, Shooting Star, Bullish/Bearish Engulfing)
+- Trend classification engine (BULLISH, BEARISH, SIDEWAYS with conviction %)
+- All 6 Technical Analysis REST endpoints (/api/v1/analytics/*)
 
 ---
 

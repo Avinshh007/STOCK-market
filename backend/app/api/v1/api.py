@@ -11,6 +11,7 @@ from backend.app.api.v1.endpoints import (
     upstox,
     instruments,
     market,
+    analytics,
 )
 
 api_router = APIRouter()
@@ -22,3 +23,4 @@ api_router.include_router(intelligence.router)
 api_router.include_router(upstox.router)
 api_router.include_router(instruments.router)
 api_router.include_router(market.router)
+api_router.include_router(analytics.router)
