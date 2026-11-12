@@ -4,6 +4,7 @@ Ensures directories exist, creates database schema, and seeds base metadata.
 """
 
 from pathlib import Path
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from backend.app.core.database import engine, SessionLocal
 from backend.app.db.base import Base
@@ -13,7 +14,32 @@ from backend.app.services.system_service import SystemService
 from backend.app.services.intelligence_service import IntelligenceService
 from backend.app.services.instrument_service import InstrumentService
 from backend.app.services.historical_data_service import HistoricalDataService
+from backend.app.services.news.news_service import NewsService
 from backend.app.models.system import SystemAuditLog
+
+
+def _upgrade_sqlite_schema() -> None:
+    """Safely adds missing columns to existing SQLite tables when schema evolves."""
+    try:
+        with engine.connect() as conn:
+            inspector = inspect(engine)
+            if "intelligence_sources" in inspector.get_table_names():
+                cols = {c["name"] for c in inspector.get_columns("intelligence_sources")}
+                if "auth_required" not in cols:
+                    conn.execute(text("ALTER TABLE intelligence_sources ADD COLUMN auth_required BOOLEAN DEFAULT 0 NOT NULL"))
+                if "auth_type" not in cols:
+                    conn.execute(text("ALTER TABLE intelligence_sources ADD COLUMN auth_type VARCHAR(50) DEFAULT 'None' NOT NULL"))
+                if "license_notes" not in cols:
+                    conn.execute(text("ALTER TABLE intelligence_sources ADD COLUMN license_notes TEXT"))
+                if "articles_count" not in cols:
+                    conn.execute(text("ALTER TABLE intelligence_sources ADD COLUMN articles_count INTEGER DEFAULT 0 NOT NULL"))
+                if "health_status" not in cols:
+                    conn.execute(text("ALTER TABLE intelligence_sources ADD COLUMN health_status VARCHAR(30) DEFAULT 'IDLE' NOT NULL"))
+                if "operational_status" not in cols:
+                    conn.execute(text("ALTER TABLE intelligence_sources ADD COLUMN operational_status VARCHAR(50) DEFAULT 'DISCONNECTED' NOT NULL"))
+                conn.commit()
+    except Exception as e:
+        app_logger.warning("SQLite schema column upgrade skipped/handled: {}", e)
 
 
 def init_database() -> None:
@@ -28,13 +54,17 @@ def init_database() -> None:
     Base.metadata.create_all(bind=engine)
     app_logger.info("Database schema tables created successfully.")
 
-    # Seed modules, source registry, baseline instruments, and historical sample candles
+    # Upgrade schema columns if table already existed in SQLite
+    _upgrade_sqlite_schema()
+
+    # Seed modules, source registry, baseline instruments, historical sample candles, and news fixtures
     db: Session = SessionLocal()
     try:
         SystemService.seed_modules_if_empty(db)
         IntelligenceService.seed_sources_if_empty(db)
         InstrumentService.seed_baseline_if_empty(db)
         HistoricalDataService.seed_sample_history_if_empty(db)
+        NewsService.seed_sample_news_if_empty(db)
 
         # Log startup audit event
         audit = SystemAuditLog(

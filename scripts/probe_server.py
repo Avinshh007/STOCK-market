@@ -24,7 +24,7 @@ def probe():
     env = os.environ.copy()
     env["PYTHONPATH"] = str(PROJECT_ROOT)
 
-    print("[1/23] Starting FastAPI backend on http://127.0.0.1:8000...")
+    print("[1/29] Starting FastAPI backend on http://127.0.0.1:8000...")
     proc = subprocess.Popen([sys.executable, "scripts/run_backend.py"], env=env)
     
     try:
@@ -184,7 +184,7 @@ def probe():
         print(f"  -> Compared {len(exp_data['expiries'])} upcoming derivative expiries")
 
         # 21. Options Simulation Start & Stop
-        print("[22/23] Testing Options Simulation Start & Stop...")
+        print("[22/29] Testing Options Simulation Start & Stop...")
         opt_start = requests.post("http://127.0.0.1:8000/api/v1/options/simulation/start", timeout=5)
         assert opt_start.status_code == 200
         opt_stop = requests.post("http://127.0.0.1:8000/api/v1/options/simulation/stop", timeout=5)
@@ -192,14 +192,60 @@ def probe():
         print("  -> Options simulation lifecycle start/stop confirmed OK")
 
         # 22. Module 6 Verification
-        print("[23/23] Verifying Module 6 (Options analytics) status...")
+        print("[23/29] Verifying Module 6 (Options analytics) status...")
         sys_res = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
         assert sys_res.status_code == 200
         modules = {m["module_number"]: m for m in sys_res.json()["modules"]}
         assert modules[6]["status"] == "operational"
         print(f"  -> Module 6 is OPERATIONAL: '{modules[6]['status']}' ({modules[6]['module_name']})")
-        
-        print("\nAll 23 live probe endpoints succeeded with 100% pass rate!")
+
+        # 23. News Sources Registry (Phase 5)
+        print("[24/29] Testing GET /api/v1/news/sources...")
+        res_sources = requests.get("http://127.0.0.1:8000/api/v1/news/sources", timeout=5)
+        assert res_sources.status_code == 200
+        src_data = res_sources.json()
+        assert src_data["total_sources"] == 20
+        print(f"  -> Total Sources: {src_data['total_sources']}, Operational: {src_data['operational_sources']}, Categories: {len(src_data['categories'])}")
+
+        # 24. News Articles Stream (Phase 5)
+        print("[25/29] Testing GET /api/v1/news/articles...")
+        res_arts = requests.get("http://127.0.0.1:8000/api/v1/news/articles?page=1&page_size=5", timeout=5)
+        assert res_arts.status_code == 200
+        art_data = res_arts.json()
+        assert art_data["total_articles"] > 0
+        first_art = art_data["articles"][0]
+        print(f"  -> Total Articles in DB: {art_data['total_articles']}, First Article: '{first_art['title'][:40]}...' ({first_art['sentiment_label']})")
+
+        # 25. Market Sentiment Summary & Index (Phase 5)
+        print("[26/29] Testing GET /api/v1/news/sentiment/summary...")
+        res_sent = requests.get("http://127.0.0.1:8000/api/v1/news/sentiment/summary?time_window_hours=24", timeout=5)
+        assert res_sent.status_code == 200
+        sent_data = res_sent.json()
+        print(f"  -> Sentiment Index: {sent_data['market_sentiment_index']:+.1f} ({sent_data['sentiment_verdict']}), Bullish: {sent_data['bullish_pct']}%, Bearish: {sent_data['bearish_pct']}%")
+
+        # 26. Market Event Radar (Phase 5)
+        print("[27/29] Testing GET /api/v1/news/events...")
+        res_evts = requests.get("http://127.0.0.1:8000/api/v1/news/events?limit=5", timeout=5)
+        assert res_evts.status_code == 200
+        evt_data = res_evts.json()
+        print(f"  -> Detected {evt_data['total_events']} high-conviction market events. Latest: '{evt_data['events'][0]['headline'][:40]}...'")
+
+        # 27. News Feed Ingestion Sync (Phase 5)
+        print("[28/29] Testing POST /api/v1/news/sync...")
+        res_sync = requests.post("http://127.0.0.1:8000/api/v1/news/sync", timeout=10)
+        assert res_sync.status_code == 200
+        sync_data = res_sync.json()
+        print(f"  -> News Sync OK: status='{sync_data['status']}', total articles in DB={sync_data['total_articles_in_db']}")
+
+        # 28. Module 9 Verification (Phase 5)
+        print("[29/29] Verifying Module 9 (News intelligence) status...")
+        sys_res2 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
+        assert sys_res2.status_code == 200
+        modules2 = {m["module_number"]: m for m in sys_res2.json()["modules"]}
+        assert modules2[9]["status"] == "operational"
+        print(f"  -> Module 9 is OPERATIONAL: '{modules2[9]['status']}' ({modules2[9]['module_name']})")
+
+        print("\nAll 29 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

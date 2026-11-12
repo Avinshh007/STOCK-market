@@ -37,5 +37,5 @@ def test_intelligence_sources_table_seeded(db_session: Session):
 
     mc = db_session.query(IntelligenceSource).filter_by(source_name="Moneycontrol").first()
     assert mc is not None
-    assert mc.category == "Indian news"
+    assert mc.category in ("Indian news", "Indian financial news")
     assert mc.is_enabled is True

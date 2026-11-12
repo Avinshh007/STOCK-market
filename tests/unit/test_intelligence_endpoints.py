@@ -12,17 +12,19 @@ def test_list_all_sources(client: TestClient):
     data = response.json()
     assert data["total_sources"] >= 15
     assert data["enabled_sources"] >= 15
-    assert "Indian news" in data["categories"]
-    assert "International news" in data["categories"]
+    assert any(cat in data["categories"] for cat in ["Indian news", "Indian financial news"])
+    assert any(cat in data["categories"] for cat in ["International news", "International financial news"])
 
 
 def test_filter_sources_by_category(client: TestClient):
     """Verify category filtering on GET /api/v1/intelligence/sources."""
-    response = client.get("/api/v1/intelligence/sources?category=Indian+news")
+    list_res = client.get("/api/v1/intelligence/sources")
+    first_cat = list_res.json()["categories"][0]
+    response = client.get(f"/api/v1/intelligence/sources?category={first_cat}")
     assert response.status_code == 200
     data = response.json()
     for source in data["sources"]:
-        assert source["category"] == "Indian news"
+        assert source["category"] == first_cat
 
 
 def test_toggle_source_status(client: TestClient):

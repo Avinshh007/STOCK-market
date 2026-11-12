@@ -503,6 +503,102 @@ class BackendAPIClient:
         except Exception:
             return False
 
+    # --- News Intelligence & Sentiment Endpoints ---
+
+    def get_news_sources(self, category: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Queries all registered intelligence sources with operational status."""
+        params = {}
+        if category and category != "All":
+            params["category"] = category
+        try:
+            res = requests.get(f"{self.base_url}/news/sources", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def toggle_news_source(self, source_id: int, is_enabled: bool) -> bool:
+        """Toggles an intelligence source enabled/disabled state."""
+        try:
+            res = requests.post(
+                f"{self.base_url}/news/sources/{source_id}/toggle",
+                json={"is_enabled": is_enabled},
+                timeout=self.timeout,
+            )
+            return res.status_code == 200
+        except Exception:
+            return False
+
+    def sync_news(self, source_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
+        """Triggers news feed ingestion sync."""
+        params = {}
+        if source_id:
+            params["source_id"] = source_id
+        try:
+            res = requests.post(f"{self.base_url}/news/sync", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_news_articles(
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        source_name: Optional[str] = None,
+        category: Optional[str] = None,
+        ticker: Optional[str] = None,
+        sentiment_label: Optional[str] = None,
+        impact_rating: Optional[str] = None,
+        min_sentiment: Optional[float] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries paginated financial news articles with filters."""
+        params: Dict[str, Any] = {"page": page, "page_size": page_size}
+        if source_name and source_name != "All":
+            params["source_name"] = source_name
+        if category and category != "All":
+            params["category"] = category
+        if ticker and ticker != "All":
+            params["ticker"] = ticker
+        if sentiment_label and sentiment_label != "All":
+            params["sentiment_label"] = sentiment_label
+        if impact_rating and impact_rating != "All":
+            params["impact_rating"] = impact_rating
+        if min_sentiment is not None:
+            params["min_sentiment"] = min_sentiment
+
+        try:
+            res = requests.get(f"{self.base_url}/news/articles", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_market_sentiment_summary(self, time_window_hours: int = 24) -> Optional[Dict[str, Any]]:
+        """Queries overall Market News Sentiment Index and breakdown."""
+        params = {"time_window_hours": time_window_hours}
+        try:
+            res = requests.get(f"{self.base_url}/news/sentiment/summary", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_market_events(self, limit: int = 20) -> Optional[Dict[str, Any]]:
+        """Queries detected corporate and macroeconomic events."""
+        params = {"limit": limit}
+        try:
+            res = requests.get(f"{self.base_url}/news/events", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()

@@ -13,6 +13,7 @@ from backend.app.api.v1.endpoints import (
     market,
     analytics,
     options,
+    news,
 )
 
 api_router = APIRouter()
@@ -26,3 +27,4 @@ api_router.include_router(instruments.router)
 api_router.include_router(market.router)
 api_router.include_router(analytics.router)
 api_router.include_router(options.router)
+api_router.include_router(news.router)

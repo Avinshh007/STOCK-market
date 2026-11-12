@@ -207,7 +207,7 @@ Run the comprehensive pytest suite:
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-All 126 unit and integration tests validate:
+All 153 unit and integration tests validate:
 - Configuration parsing and CORS policy
 - SQLite engine initialization and table seeding
 - Health, DB ping, and detailed latency metrics
@@ -244,6 +244,15 @@ All 126 unit and integration tests validate:
 - Neutral derivative buildup classifications (Price/OI joint direction)
 - SQLite persistence of OptionChainSnapshot, OptionOIHistory, OptionGreek
 - All Options Analytics REST endpoints (/api/v1/options/*)
+- Permitted financial news source registry (20 configured sources across Indian, International, Global & Additional categories)
+- Separation of registry entry from actual operational status (`OPERATIONAL`, `PENDING_LICENSE`, `AUTH_REQUIRED`)
+- Modular RSS 2.0 and Atom XML news ingestion engine with HTML tag stripping and RFC 822/ISO 8601 date parsing
+- Domain-specific financial NLP sentiment scoring engine (-1.0 to +1.0) with negation & intensifier handling
+- Indian market entity recognition (NIFTY, BANKNIFTY, RELIANCE, TCS, INFY, HDFCBANK, RBI, SEBI, etc.)
+- Corporate event classification (EARNINGS, MACRO, REGULATORY, CORPORATE_ACTION, INSTITUTIONAL_FLOWS, GLOBAL_CUES)
+- Composite Market News Sentiment Index (-100 to +100) and entity sentiment leaderboard
+- Deduplication and SQLite persistence of NewsArticle and MarketEvent models
+- All News Intelligence REST endpoints (/api/v1/news/*)
 
 ---
 
