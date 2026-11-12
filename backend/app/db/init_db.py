@@ -15,6 +15,7 @@ from backend.app.services.intelligence_service import IntelligenceService
 from backend.app.services.instrument_service import InstrumentService
 from backend.app.services.historical_data_service import HistoricalDataService
 from backend.app.services.news.news_service import NewsService
+from backend.app.services.global_market.global_market_service import GlobalMarketService
 from backend.app.models.system import SystemAuditLog
 
 
@@ -109,6 +110,7 @@ def init_database() -> None:
         InstrumentService.seed_baseline_if_empty(db)
         HistoricalDataService.seed_sample_history_if_empty(db)
         NewsService.seed_sample_news_if_empty(db)
+        GlobalMarketService.seed_global_market_if_empty(db)
 
         # Log startup audit event
         audit = SystemAuditLog(

@@ -652,6 +652,146 @@ class BackendAPIClient:
             pass
         return None
 
+    # =========================================================================
+    # Phase 6: Global Market & Institutional Flow Endpoints
+    # =========================================================================
+
+    def get_global_status(self) -> Optional[Dict[str, Any]]:
+        """Queries global market & flow system telemetry (Module 10 & 11)."""
+        try:
+            res = requests.get(f"{self.base_url}/global/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_global_instruments(self, category: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Queries registered global instruments."""
+        params = {}
+        if category:
+            params["category"] = category
+        try:
+            res = requests.get(f"{self.base_url}/global/instruments", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_global_snapshots(
+        self, symbol: Optional[str] = None, page: int = 1, page_size: int = 50
+    ) -> Optional[Dict[str, Any]]:
+        """Queries historical global market quote snapshots."""
+        params = {"page": page, "page_size": page_size}
+        if symbol:
+            params["symbol"] = symbol
+        try:
+            res = requests.get(f"{self.base_url}/global/snapshots", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_global_summary(self) -> Optional[Dict[str, Any]]:
+        """Queries categorized overview of US indices, commodities, currencies, volatility, and GIFT Nifty."""
+        try:
+            res = requests.get(f"{self.base_url}/global/summary", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_global_cues(self) -> Optional[Dict[str, Any]]:
+        """Queries explainable multi-factor global risk synthesis and Indian market bias."""
+        try:
+            res = requests.get(f"{self.base_url}/global/cues", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_global_sync_logs(
+        self, page: int = 1, page_size: int = 20, provider: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
+        """Queries provider synchronization telemetry logs."""
+        params = {"page": page, "page_size": page_size}
+        if provider:
+            params["provider"] = provider
+        try:
+            res = requests.get(f"{self.base_url}/global/sync-logs", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def sync_global_market(self) -> Optional[Dict[str, Any]]:
+        """Triggers synchronization across all global providers and institutional flows."""
+        try:
+            res = requests.post(f"{self.base_url}/global/sync", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_flow_status(self) -> Optional[Dict[str, Any]]:
+        """Queries institutional flow current status."""
+        try:
+            res = requests.get(f"{self.base_url}/flows/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_latest_flow(self) -> Optional[Dict[str, Any]]:
+        """Queries most recent official or test daily institutional cash flow record."""
+        try:
+            res = requests.get(f"{self.base_url}/flows/latest", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_flow_history(
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        market_segment: str = "CASH",
+    ) -> Optional[Dict[str, Any]]:
+        """Queries paginated daily institutional cash flows."""
+        params = {"page": page, "page_size": page_size, "market_segment": market_segment}
+        if start_date:
+            params["start_date"] = start_date
+        if end_date:
+            params["end_date"] = end_date
+        try:
+            res = requests.get(f"{self.base_url}/flows/history", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_flow_summary(self, market_segment: str = "CASH") -> Optional[Dict[str, Any]]:
+        """Queries 5d/10d/20d cumulative flows, trend directions, and institutional divergence."""
+        params = {"market_segment": market_segment}
+        try:
+            res = requests.get(f"{self.base_url}/flows/summary", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()

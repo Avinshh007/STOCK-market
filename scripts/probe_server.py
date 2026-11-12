@@ -274,14 +274,81 @@ def probe():
         print(f"  -> Sync Audit Logs: Total Logs={log_data['total_logs']}")
 
         # 33. Module 9 Verification (Phase 5 & 5.1)
-        print("[34/34] Verifying Module 9 (News intelligence) status...")
+        print("[34/41] Verifying Module 9 (News intelligence) status...")
         sys_res2 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
         assert sys_res2.status_code == 200
         modules2 = {m["module_number"]: m for m in sys_res2.json()["modules"]}
         assert modules2[9]["status"] == "operational"
         print(f"  -> Module 9 is OPERATIONAL: '{modules2[9]['status']}' ({modules2[9]['module_name']})")
 
-        print("\nAll 34 live probe checkpoints succeeded with 100% pass rate!")
+        # 34. Phase 6 Global Status & Licensing
+        print("[35/41] Testing GET /api/v1/global/status...")
+        res_gstatus = requests.get("http://127.0.0.1:8000/api/v1/global/status", timeout=5)
+        assert res_gstatus.status_code == 200
+        gstatus_data = res_gstatus.json()
+        assert gstatus_data["module_10_status"] == "operational"
+        assert gstatus_data["module_11_status"] == "operational"
+        assert gstatus_data["gift_nifty_status"] == "LICENSE_REQUIRED"
+        print(f"  -> Global Status: Module 10={gstatus_data['module_10_status']}, Module 11={gstatus_data['module_11_status']}, GIFT Nifty={gstatus_data['gift_nifty_status']}")
+
+        # 35. Phase 6 Global Instruments Registry
+        print("[36/41] Testing GET /api/v1/global/instruments...")
+        res_ginstruments = requests.get("http://127.0.0.1:8000/api/v1/global/instruments", timeout=5)
+        assert res_ginstruments.status_code == 200
+        ginst_data = res_ginstruments.json()
+        assert ginst_data["total_instruments"] == 9
+        print(f"  -> Global Instruments: {ginst_data['total_instruments']} registered across 5 asset classes")
+
+        # 36. Phase 6 Global Market Summary
+        print("[37/41] Testing GET /api/v1/global/summary...")
+        res_gsummary = requests.get("http://127.0.0.1:8000/api/v1/global/summary", timeout=5)
+        assert res_gsummary.status_code == 200
+        gsum_data = res_gsummary.json()
+        assert len(gsum_data["us_indices"]) == 3
+        assert len(gsum_data["commodities"]) == 3
+        assert len(gsum_data["currencies"]) == 1
+        assert len(gsum_data["volatility"]) == 1
+        assert gsum_data["gift_nifty"]["status_label"] == "LICENSE_REQUIRED"
+        print(f"  -> Market Summary: US Indices={len(gsum_data['us_indices'])}, Commodities={len(gsum_data['commodities'])}, GIFT Nifty status={gsum_data['gift_nifty']['status_label']}")
+
+        # 37. Phase 6 Global Cue Engine Synthesis
+        print("[38/41] Testing GET /api/v1/global/cues...")
+        res_gcues = requests.get("http://127.0.0.1:8000/api/v1/global/cues", timeout=5)
+        assert res_gcues.status_code == 200
+        gcues_data = res_gcues.json()
+        assert gcues_data["risk_environment"] in ["RISK_ON", "RISK_OFF", "MIXED"]
+        assert gcues_data["external_bias"] in ["POSITIVE", "NEGATIVE", "MIXED", "INSUFFICIENT_DATA"]
+        assert 0.0 <= gcues_data["confidence_score"] <= 1.0
+        print(f"  -> Global Cues: Environment={gcues_data['risk_environment']}, External Bias={gcues_data['external_bias']}, Conviction={gcues_data['confidence_score']*100:.0f}%")
+
+        # 38. Phase 6 Institutional Flow Analysis (FII/DII)
+        print("[39/41] Testing GET /api/v1/flows/status & /api/v1/flows/summary...")
+        res_fstatus = requests.get("http://127.0.0.1:8000/api/v1/flows/status", timeout=5)
+        assert res_fstatus.status_code == 200
+        fstatus_data = res_fstatus.json()
+        assert fstatus_data["market_segment"] == "CASH"
+        assert "cum_5d_fii_net" in fstatus_data
+        print(f"  -> Institutional Flows: FII Trend={fstatus_data['fii_trend']}, DII Trend={fstatus_data['dii_trend']}, 5d FII Net=₹{fstatus_data['cum_5d_fii_net']:+,.0f} Cr")
+
+        # 39. Phase 6 Global Provider Synchronization
+        print("[40/41] Testing POST /api/v1/global/sync...")
+        res_gsync = requests.post("http://127.0.0.1:8000/api/v1/global/sync", timeout=45)
+        assert res_gsync.status_code == 200
+        gsync_data = res_gsync.json()
+        assert gsync_data["status"] in ["SUCCESS", "PARTIAL"]
+        print(f"  -> Sync Telemetry: Status={gsync_data['status']}, Providers Synced={gsync_data['providers_synced']}, Quotes Updated={gsync_data['instruments_updated']}")
+
+        # 40. Phase 6 Module 10 and 11 Operational Verification
+        print("[41/41] Verifying Module 10 (Global cues) & Module 11 (FII/DII) in System Overview...")
+        sys_res3 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
+        assert sys_res3.status_code == 200
+        modules3 = {m["module_number"]: m for m in sys_res3.json()["modules"]}
+        assert modules3[10]["status"] == "operational"
+        assert modules3[11]["status"] == "operational"
+        print(f"  -> Module 10 is OPERATIONAL: '{modules3[10]['status']}' ({modules3[10]['module_name']})")
+        print(f"  -> Module 11 is OPERATIONAL: '{modules3[11]['status']}' ({modules3[11]['module_name']})")
+
+        print("\nAll 41 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

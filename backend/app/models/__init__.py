@@ -13,6 +13,15 @@ from backend.app.models.options import (
     OptionsAnalyticsSnapshot,
 )
 
+from backend.app.models.news import NewsArticle, MarketEvent, SourceSyncLog
+from backend.app.models.global_market import (
+    GlobalMarketInstrument,
+    GlobalMarketSnapshot,
+    InstitutionalFlow,
+    GlobalCueSnapshot,
+    GlobalDataSyncLog,
+)
+
 __all__ = [
     "SystemAuditLog",
     "ModuleStatus",
@@ -30,4 +39,12 @@ __all__ = [
     "OptionOIHistory",
     "OptionGreek",
     "OptionsAnalyticsSnapshot",
+    "NewsArticle",
+    "MarketEvent",
+    "SourceSyncLog",
+    "GlobalMarketInstrument",
+    "GlobalMarketSnapshot",
+    "InstitutionalFlow",
+    "GlobalCueSnapshot",
+    "GlobalDataSyncLog",
 ]
