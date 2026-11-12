@@ -38,6 +38,7 @@ with st.sidebar:
         - **📰 Market Intelligence**: News & source feeds
         - **🔑 Upstox Authentication**: OAuth session & status
         - **🎯 Instrument Master**: Equities, F&O search
+        - **📈 Market Data Monitor**: Multi-timeframe charts & live feed
         """
     )
     st.markdown("---")

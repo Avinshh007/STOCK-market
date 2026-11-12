@@ -12,6 +12,7 @@ from backend.app.core.logging import app_logger
 from backend.app.services.system_service import SystemService
 from backend.app.services.intelligence_service import IntelligenceService
 from backend.app.services.instrument_service import InstrumentService
+from backend.app.services.historical_data_service import HistoricalDataService
 from backend.app.models.system import SystemAuditLog
 
 
@@ -27,12 +28,13 @@ def init_database() -> None:
     Base.metadata.create_all(bind=engine)
     app_logger.info("Database schema tables created successfully.")
 
-    # Seed modules, source registry, and baseline instruments
+    # Seed modules, source registry, baseline instruments, and historical sample candles
     db: Session = SessionLocal()
     try:
         SystemService.seed_modules_if_empty(db)
         IntelligenceService.seed_sources_if_empty(db)
         InstrumentService.seed_baseline_if_empty(db)
+        HistoricalDataService.seed_sample_history_if_empty(db)
 
         # Log startup audit event
         audit = SystemAuditLog(

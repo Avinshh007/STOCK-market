@@ -14,6 +14,7 @@ from backend.app.main import app
 from backend.app.services.system_service import SystemService
 from backend.app.services.intelligence_service import IntelligenceService
 from backend.app.services.instrument_service import InstrumentService
+from backend.app.services.historical_data_service import HistoricalDataService
 
 # Test SQLite in-memory database URL
 TEST_DATABASE_URL = "sqlite:///:memory:"
@@ -37,6 +38,7 @@ def setup_test_db():
     SystemService.seed_modules_if_empty(db)
     IntelligenceService.seed_sources_if_empty(db)
     InstrumentService.seed_baseline_if_empty(db)
+    HistoricalDataService.seed_sample_history_if_empty(db)
     db.close()
     yield
     Base.metadata.drop_all(bind=test_engine)

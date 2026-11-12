@@ -26,6 +26,15 @@ from backend.app.schemas.instrument import (
     InstrumentSyncStatusResponse,
     InstrumentRefreshResponse,
 )
+from backend.app.schemas.market_data import (
+    CandleSchema,
+    CandlesQueryResponse,
+    LatestQuoteSchema,
+    MarketFeedStatusResponse,
+    DataQualityLogSchema,
+    DataQualitySummaryResponse,
+    SimulationControlResponse,
+)
 
 __all__ = [
     "HealthCheckResponse",
@@ -45,4 +54,11 @@ __all__ = [
     "InstrumentSearchResponse",
     "InstrumentSyncStatusResponse",
     "InstrumentRefreshResponse",
+    "CandleSchema",
+    "CandlesQueryResponse",
+    "LatestQuoteSchema",
+    "MarketFeedStatusResponse",
+    "DataQualityLogSchema",
+    "DataQualitySummaryResponse",
+    "SimulationControlResponse",
 ]

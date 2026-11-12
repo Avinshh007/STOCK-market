@@ -152,16 +152,20 @@ cp config/.env.example .env
 - Health Check: [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health)
 - Upstox Auth Status: [http://127.0.0.1:8000/api/v1/upstox/status](http://127.0.0.1:8000/api/v1/upstox/status)
 - Instruments Search: [http://127.0.0.1:8000/api/v1/instruments/search?q=NIFTY](http://127.0.0.1:8000/api/v1/instruments/search?q=NIFTY)
+- Market Feed Status: [http://127.0.0.1:8000/api/v1/market/status](http://127.0.0.1:8000/api/v1/market/status)
+- Market Candles: [http://127.0.0.1:8000/api/v1/market/candles?instrument_key=NSE_INDEX|Nifty+50&timeframe=1m](http://127.0.0.1:8000/api/v1/market/candles?instrument_key=NSE_INDEX|Nifty+50&timeframe=1m)
+- WebSocket Streaming: `ws://127.0.0.1:8000/api/v1/market/ws`
 
 ### Start the Streamlit Dashboard
 ```powershell
 .\.venv\Scripts\python.exe scripts/run_frontend.py
 ```
 - Streamlit Cockpit: [http://localhost:8501](http://localhost:8501)
-  - Page 1: System Monitor
-  - Page 2: Market Intelligence Hub
+  - Page 1: 📊 System Monitor
+  - Page 2: 📰 Market Intelligence Hub
   - Page 3: 🔑 Upstox Authentication
   - Page 4: 🎯 Instrument Master
+  - Page 5: 📈 Market Data Monitor (Candlestick & Volume Charts, Live Feed)
 
 ---
 

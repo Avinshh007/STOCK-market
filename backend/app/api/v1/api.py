@@ -4,7 +4,14 @@ Mounts individual domain routers.
 """
 
 from fastapi import APIRouter
-from backend.app.api.v1.endpoints import health, system, intelligence, upstox, instruments
+from backend.app.api.v1.endpoints import (
+    health,
+    system,
+    intelligence,
+    upstox,
+    instruments,
+    market,
+)
 
 api_router = APIRouter()
 
@@ -14,3 +21,4 @@ api_router.include_router(system.router)
 api_router.include_router(intelligence.router)
 api_router.include_router(upstox.router)
 api_router.include_router(instruments.router)
+api_router.include_router(market.router)

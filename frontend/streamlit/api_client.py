@@ -3,6 +3,7 @@ Resilient API Client for communicating with the FastAPI backend.
 """
 
 from typing import Any, Dict, List, Optional
+from datetime import datetime
 import requests
 from frontend.streamlit.config import BACKEND_API_BASE_URL, REQUEST_TIMEOUT_SECONDS
 
@@ -190,6 +191,92 @@ class BackendAPIClient:
         except Exception:
             pass
         return None
+
+    # --- Market Data & Simulated Live Feed Endpoints ---
+
+    def get_market_feed_status(self) -> Optional[Dict[str, Any]]:
+        """Queries live feed connection status and simulation parameters."""
+        try:
+            res = requests.get(f"{self.base_url}/market/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_market_candles(
+        self,
+        instrument_key: str = "NSE_INDEX|Nifty 50",
+        timeframe: str = "1m",
+        page: int = 1,
+        page_size: int = 100,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries historical OHLCV candles."""
+        params = {
+            "instrument_key": instrument_key,
+            "timeframe": timeframe,
+            "page": page,
+            "page_size": page_size,
+        }
+        try:
+            res = requests.get(f"{self.base_url}/market/candles", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_market_latest(self, instrument_key: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Queries latest quote snapshot(s)."""
+        params = {}
+        if instrument_key:
+            params["instrument_key"] = instrument_key
+        try:
+            res = requests.get(f"{self.base_url}/market/latest", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def get_market_instruments(self) -> List[str]:
+        """Queries list of active instruments in market feed."""
+        try:
+            res = requests.get(f"{self.base_url}/market/instruments", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def get_market_data_quality(self, instrument_key: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Queries data quality telemetry and anomalies."""
+        params = {}
+        if instrument_key:
+            params["instrument_key"] = instrument_key
+        try:
+            res = requests.get(f"{self.base_url}/market/data-quality", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def start_market_simulation(self) -> bool:
+        """Starts the simulated market feed."""
+        try:
+            res = requests.post(f"{self.base_url}/market/simulation/start", timeout=self.timeout)
+            return res.status_code == 200
+        except Exception:
+            return False
+
+    def stop_market_simulation(self) -> bool:
+        """Stops the simulated market feed."""
+        try:
+            res = requests.post(f"{self.base_url}/market/simulation/stop", timeout=self.timeout)
+            return res.status_code == 200
+        except Exception:
+            return False
 
 
 # Singleton client instance
