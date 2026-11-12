@@ -91,6 +91,20 @@ def _upgrade_sqlite_schema() -> None:
                 if "data_provenance" not in bias_cols:
                     conn.execute(text("ALTER TABLE market_bias_snapshots ADD COLUMN data_provenance VARCHAR(32) DEFAULT 'SIMULATED' NOT NULL"))
                 conn.commit()
+
+            if "backtest_runs" in inspector.get_table_names():
+                run_cols = {c["name"] for c in inspector.get_columns("backtest_runs")}
+                if "market_segment" not in run_cols:
+                    conn.execute(text("ALTER TABLE backtest_runs ADD COLUMN market_segment VARCHAR(32) DEFAULT 'NSE_EQUITY_INTRADAY' NOT NULL"))
+                conn.commit()
+
+            if "backtest_trades" in inspector.get_table_names():
+                trade_cols = {c["name"] for c in inspector.get_columns("backtest_trades")}
+                if "is_ambiguous_bar" not in trade_cols:
+                    conn.execute(text("ALTER TABLE backtest_trades ADD COLUMN is_ambiguous_bar BOOLEAN DEFAULT 0 NOT NULL"))
+                if "is_gap_exit" not in trade_cols:
+                    conn.execute(text("ALTER TABLE backtest_trades ADD COLUMN is_gap_exit BOOLEAN DEFAULT 0 NOT NULL"))
+                conn.commit()
     except Exception as e:
         app_logger.warning("SQLite schema column upgrade skipped/handled: {}", e)
 

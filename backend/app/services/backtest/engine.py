@@ -66,6 +66,7 @@ class EventDrivenBacktestEngine:
                 data_provenance=provenance,
                 is_simulated=is_simulated,
                 cost_model_version=request.cost_config.cost_model_label,
+                market_segment=request.cost_config.market_segment,
                 bias_config_version="1.0.0",
                 metrics=empty_metrics,
                 trades_sample=[],
@@ -130,11 +131,18 @@ class EventDrivenBacktestEngine:
                 exit_price = next_open
                 exit_reason = "SESSION_CLOSE"
 
-                # Check Session Square-off (15:15 IST / 09:45 UTC)
+                # Check Session Square-off (15:15 IST / 09:45 UTC or date change)
                 is_session_end = False
                 if cfg.session_close_exit:
-                    if hasattr(bar_time, "hour") and bar_time.hour >= 9 and bar_time.minute >= 45:
-                        is_session_end = True
+                    if hasattr(bar_time, "hour"):
+                        if (bar_time.hour == 9 and bar_time.minute >= 45) or (bar_time.hour >= 10):
+                            is_session_end = True
+                    if hasattr(bar_time, "date") and hasattr(next_bar["timestamp"], "date"):
+                        if bar_time.date() != next_bar["timestamp"].date():
+                            is_session_end = True
+
+                is_ambiguous = False
+                is_gap = False
 
                 if pos_direction == "BUY":
                     # Update trailing stop
@@ -145,22 +153,43 @@ class EventDrivenBacktestEngine:
                             if new_trail > pos_stop_price:
                                 pos_stop_price = new_trail
 
-                    # Check Target Hit
-                    if next_high >= pos_target_price:
+                    # 1. Check Intrabar Ambiguity: Both Target and Stop touched in same candle
+                    if next_high >= pos_target_price and next_low <= pos_stop_price:
+                        # Conservative institutional risk assumption: Stop-loss was hit first
                         exit_triggered = True
-                        exit_price = pos_target_price
-                        exit_reason = "TARGET"
-                    # Check Stop Loss Hit
+                        is_ambiguous = True
+                        exit_reason = "STOP_LOSS"
+                        if next_open <= pos_stop_price:
+                            exit_price = next_open
+                            is_gap = True
+                        else:
+                            exit_price = pos_stop_price
+                    # 2. Check Stop Loss with Gap detection
+                    elif next_open <= pos_stop_price:
+                        exit_triggered = True
+                        exit_price = next_open
+                        is_gap = True
+                        exit_reason = "STOP_LOSS"
                     elif next_low <= pos_stop_price:
                         exit_triggered = True
                         exit_price = pos_stop_price
                         exit_reason = "STOP_LOSS"
-                    # Check Time-based Exit
+                    # 3. Check Target Hit with Gap detection
+                    elif next_open >= pos_target_price:
+                        exit_triggered = True
+                        exit_price = next_open
+                        is_gap = True
+                        exit_reason = "TARGET"
+                    elif next_high >= pos_target_price:
+                        exit_triggered = True
+                        exit_price = pos_target_price
+                        exit_reason = "TARGET"
+                    # 4. Check Time-based Exit
                     elif holding_bars >= cfg.max_holding_bars:
                         exit_triggered = True
                         exit_price = next_open
                         exit_reason = "TIME_LIMIT"
-                    # Check Session Square-off
+                    # 5. Check Session Square-off
                     elif is_session_end:
                         exit_triggered = True
                         exit_price = next_open
@@ -174,14 +203,36 @@ class EventDrivenBacktestEngine:
                             if new_trail < pos_stop_price:
                                 pos_stop_price = new_trail
 
-                    if next_low <= pos_target_price:
+                    # 1. Check Intrabar Ambiguity: Both Target and Stop touched in same candle
+                    if next_low <= pos_target_price and next_high >= pos_stop_price:
                         exit_triggered = True
-                        exit_price = pos_target_price
-                        exit_reason = "TARGET"
+                        is_ambiguous = True
+                        exit_reason = "STOP_LOSS"
+                        if next_open >= pos_stop_price:
+                            exit_price = next_open
+                            is_gap = True
+                        else:
+                            exit_price = pos_stop_price
+                    # 2. Check Stop Loss with Gap detection
+                    elif next_open >= pos_stop_price:
+                        exit_triggered = True
+                        exit_price = next_open
+                        is_gap = True
+                        exit_reason = "STOP_LOSS"
                     elif next_high >= pos_stop_price:
                         exit_triggered = True
                         exit_price = pos_stop_price
                         exit_reason = "STOP_LOSS"
+                    # 3. Check Target Hit with Gap detection
+                    elif next_open <= pos_target_price:
+                        exit_triggered = True
+                        exit_price = next_open
+                        is_gap = True
+                        exit_reason = "TARGET"
+                    elif next_low <= pos_target_price:
+                        exit_triggered = True
+                        exit_price = pos_target_price
+                        exit_reason = "TARGET"
                     elif holding_bars >= cfg.max_holding_bars:
                         exit_triggered = True
                         exit_price = next_open
@@ -240,6 +291,8 @@ class EventDrivenBacktestEngine:
                         net_pnl=net_pnl,
                         pnl_percentage=round((net_pnl / (pos_entry_price * pos_qty)) * 100.0, 2),
                         is_winning_trade=net_pnl > 0,
+                        is_ambiguous_bar=is_ambiguous,
+                        is_gap_exit=is_gap,
                     )
                     trades.append(trade_obj)
                     equity_curve.append(
@@ -273,7 +326,9 @@ class EventDrivenBacktestEngine:
                     )
 
                     allocated_capital = equity * request.position_size_pct
-                    qty = max(1, int(allocated_capital // fill_entry))
+                    lot = max(1, cost_cfg.lot_size)
+                    raw_qty = int(allocated_capital // fill_entry) if fill_entry > 0 else 0
+                    qty = max(lot, (raw_qty // lot) * lot)
 
                     in_position = True
                     pos_direction = signal_dir
@@ -291,6 +346,72 @@ class EventDrivenBacktestEngine:
                     else:
                         pos_stop_price = round(fill_entry * (1.0 + cfg.stop_loss_pct), 2)
                         pos_target_price = round(fill_entry * (1.0 - cfg.take_profit_pct), 2)
+
+        # Force-close position if still open at the end of the candle dataset
+        if in_position:
+            final_bar = df.iloc[-1]
+            final_close = float(final_bar["close"])
+            holding_bars = n - pos_entry_bar
+
+            fill_exit = CostModelEngine.apply_slippage_to_fill(
+                raw_price=final_close,
+                direction=pos_direction,
+                is_entry=False,
+                config=cost_cfg,
+            )
+            cost_breakdown = CostModelEngine.calculate_trade_costs(
+                entry_price=pos_entry_price,
+                exit_price=fill_exit,
+                quantity=pos_qty,
+                direction=pos_direction,
+                config=cost_cfg,
+            )
+            if pos_direction == "BUY":
+                gross_pnl = round((fill_exit - pos_entry_price) * pos_qty, 2)
+            else:
+                gross_pnl = round((pos_entry_price - fill_exit) * pos_qty, 2)
+
+            net_pnl = round(gross_pnl - cost_breakdown.total_statutory_and_brokerage, 2)
+            equity += net_pnl
+            peak_equity = max(peak_equity, equity)
+            dd_pct = round(((peak_equity - equity) / peak_equity) * 100.0, 2) if peak_equity > 0 else 0.0
+
+            trade_counter += 1
+            exit_time = final_bar["timestamp"]
+            dur_mins = 15.0 * holding_bars
+
+            trade_obj = BacktestTradeSchema(
+                trade_number=trade_counter,
+                symbol=request.symbol,
+                direction=pos_direction,
+                entry_timestamp=pos_entry_time,
+                entry_price=pos_entry_price,
+                entry_slippage=cost_breakdown.entry_slippage_cost,
+                quantity=pos_qty,
+                entry_reason=pos_entry_reason,
+                exit_timestamp=exit_time,
+                exit_price=fill_exit,
+                exit_slippage=cost_breakdown.exit_slippage_cost,
+                exit_reason="DATASET_END",
+                holding_duration_minutes=dur_mins,
+                gross_pnl=gross_pnl,
+                total_transaction_costs=cost_breakdown.total_execution_costs,
+                net_pnl=net_pnl,
+                pnl_percentage=round((net_pnl / (pos_entry_price * pos_qty)) * 100.0, 2),
+                is_winning_trade=net_pnl > 0,
+                is_ambiguous_bar=False,
+                is_gap_exit=False,
+            )
+            trades.append(trade_obj)
+            equity_curve.append(
+                EquityPointSchema(
+                    timestamp=exit_time,
+                    equity=round(equity, 2),
+                    drawdown_pct=dd_pct,
+                    trade_number=trade_counter,
+                )
+            )
+            in_position = False
 
         # Final Close of Run
         final_equity = round(equity, 2)
@@ -322,6 +443,7 @@ class EventDrivenBacktestEngine:
             data_provenance=provenance,
             is_simulated=is_simulated,
             cost_model_version=cost_cfg.cost_model_label,
+            market_segment=cost_cfg.market_segment,
             bias_config_version="1.0.0",
             metrics=metrics,
             trades_sample=trades,

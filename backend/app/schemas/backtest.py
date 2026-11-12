@@ -12,16 +12,18 @@ from pydantic import BaseModel, Field, ConfigDict
 class CostModelConfig(BaseModel):
     """Configurable regulatory and broker transaction costs (Indian Market Structure)."""
 
+    market_segment: str = Field("NSE_EQUITY_INTRADAY", description="NSE_EQUITY_INTRADAY, NSE_EQUITY_DELIVERY, NSE_INDEX_FUTURES, NSE_INDEX_OPTIONS, NSE_STOCK_FUTURES, NSE_STOCK_OPTIONS")
     brokerage_flat: float = Field(20.0, description="Flat brokerage fee per executed order in ₹")
     brokerage_pct: float = Field(0.0005, description="Percentage brokerage cap (0.05%)")
-    stt_rate: float = Field(0.00025, description="Securities Transaction Tax on sell turn (0.025% for equity intraday)")
-    exchange_txn_rate: float = Field(0.0000297, description="NSE exchange transaction charge (0.00297%)")
+    stt_rate: Optional[float] = Field(None, description="Custom STT rate (if None, segment statutory rate is used)")
+    exchange_txn_rate: Optional[float] = Field(None, description="Custom NSE exchange transaction charge (if None, segment rate is used)")
     gst_rate: float = Field(0.18, description="18% GST on (Brokerage + Txn Charges + SEBI)")
-    stamp_duty_rate: float = Field(0.00003, description="Stamp duty on buy turn (0.003%)")
+    stamp_duty_rate: Optional[float] = Field(None, description="Custom stamp duty rate")
     sebi_turnover_rate: float = Field(0.000001, description="SEBI turnover charge (₹10/crore or 0.0001%)")
     slippage_bps: float = Field(2.0, description="Estimated execution slippage in basis points (1 bp = 0.01%)")
     spread_bps: float = Field(1.5, description="Estimated bid/ask half-spread in basis points")
-    cost_model_label: str = Field("ESTIMATED_NSE_INTRADAY_v1", description="Cost model version label")
+    lot_size: int = Field(1, description="Trading lot size constraint (1 for cash equities, e.g. 25/50 for index derivatives)")
+    cost_model_label: str = Field("ESTIMATED_NSE_v2", description="Cost model version label")
 
 
 class BacktestStrategyConfig(BaseModel):
@@ -77,6 +79,8 @@ class BacktestTradeSchema(BaseModel):
     net_pnl: float
     pnl_percentage: float
     is_winning_trade: bool
+    is_ambiguous_bar: bool = False
+    is_gap_exit: bool = False
 
 
 class BacktestMetricsSchema(BaseModel):
@@ -145,6 +149,7 @@ class BacktestRunResponse(BaseModel):
     data_provenance: str  # REAL, SIMULATED, MIXED, UNKNOWN
     is_simulated: bool
     cost_model_version: str
+    market_segment: str = "NSE_EQUITY_INTRADAY"
     bias_config_version: str
     metrics: BacktestMetricsSchema
     trades_sample: List[BacktestTradeSchema]
@@ -176,6 +181,7 @@ class BacktestRunSummarySchema(BaseModel):
     execution_time_seconds: float
     data_provenance: str
     is_simulated: bool
+    market_segment: str = "NSE_EQUITY_INTRADAY"
     created_at: datetime
 
 
@@ -233,7 +239,10 @@ class HorizonAccuracySummary(BaseModel):
     """Accuracy metrics grouped by a specific prediction horizon."""
 
     horizon: str
+    unique_snapshots: int
     total_predictions: int
+    evaluable_predictions: int
+    insufficient_data_count: int
     directional_predictions: int
     correct_directional: int
     directional_accuracy_pct: float
@@ -247,9 +256,13 @@ class PredictionEvaluationSummaryResponse(BaseModel):
     """Aggregate report evaluating bias engine predictions against subsequent market prices."""
 
     symbol: str
-    total_evaluated: int
-    overall_directional_accuracy_pct: float
+    unique_snapshots_evaluated: int
+    total_evaluated: int  # Total evaluated observations (unique_snapshots * horizons)
+    evaluable_observations_count: int
+    insufficient_data_count: int
     directional_sample_count: int
+    overall_directional_accuracy_pct: float
+    sample_verdict: str = "INSUFFICIENT_SAMPLE"  # STATISTICALLY_RELIABLE or INSUFFICIENT_SAMPLE
     accuracy_by_horizon: List[HorizonAccuracySummary]
     accuracy_by_regime: Dict[str, float]
     accuracy_by_conviction: Dict[str, float]
@@ -275,10 +288,12 @@ class WalkForwardWindowResult(BaseModel):
     in_sample_return_pct: float
     in_sample_sharpe: float
     in_sample_win_rate_pct: float
+    in_sample_trades: int = 0
     out_of_sample_return_pct: float
     out_of_sample_sharpe: float
     out_of_sample_win_rate_pct: float
-    robustness_ratio: float  # out_of_sample_return / in_sample_return
+    out_of_sample_trades: int = 0
+    robustness_ratio: Optional[float] = None  # out_of_sample_return / in_sample_return (None if undefined)
 
 
 class WalkForwardResponse(BaseModel):
@@ -291,9 +306,10 @@ class WalkForwardResponse(BaseModel):
     windows: List[WalkForwardWindowResult]
     avg_in_sample_return_pct: float
     avg_out_of_sample_return_pct: float
-    walk_forward_efficiency_ratio: float
+    walk_forward_efficiency_ratio: Optional[float] = None  # None if mathematically undefined (e.g. IS <= 0 or zero trades)
     is_overfitted: bool
-    overfitting_verdict: str  # ROBUST, MODERATELY_DEGRADED, SEVERELY_OVERFITTED
+    overfitting_verdict: str  # ROBUST, MODERATELY_DEGRADED, SEVERELY_OVERFITTED, NO_TRADES, NEGATIVE_IN_SAMPLE, INSUFFICIENT_DATA, UNDEFINED_RATIO
+    verdict_explanation: str
     data_provenance: str
     is_simulated: bool
     timestamp: datetime

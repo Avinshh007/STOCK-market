@@ -217,6 +217,7 @@ def get_backtest_run_details(
         data_provenance=run.data_provenance,
         is_simulated=run.is_simulated,
         cost_model_version=run.cost_model_version,
+        market_segment=getattr(run, "market_segment", "NSE_EQUITY_INTRADAY"),
         bias_config_version=run.bias_config_version,
         metrics=metrics_schema,
         trades_sample=trades_schemas[:100],

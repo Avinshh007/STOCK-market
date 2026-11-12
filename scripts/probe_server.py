@@ -438,16 +438,9 @@ def probe():
                 "take_profit_pct": 0.016,
             },
             "cost_config": {
-                "brokerage_flat": 20.0,
-                "brokerage_pct": 0.0005,
-                "stt_rate": 0.00025,
-                "exchange_txn_rate": 0.0000297,
-                "gst_rate": 0.18,
-                "stamp_duty_rate": 0.00003,
-                "sebi_turnover_rate": 0.000001,
-                "slippage_bps": 2.0,
-                "spread_bps": 1.5,
-                "cost_model_label": "ESTIMATED_NSE_INTRADAY_v1",
+                "market_segment": "NSE_EQUITY_INTRADAY",
+                "cost_model_label": "ESTIMATED_NSE_v2",
+                "lot_size": 50,
             },
         }
         res_run = requests.post("http://127.0.0.1:8000/api/v1/backtest/run?persist=true", json=bk_payload, timeout=15)
@@ -455,9 +448,10 @@ def probe():
         run_data = res_run.json()
         assert run_data["status"] == "COMPLETED"
         assert run_data["data_provenance"] in ["SIMULATED", "REAL"]
+        assert run_data["market_segment"] == "NSE_EQUITY_INTRADAY"
         run_id = run_data["run_id"]
         metrics = run_data["metrics"]
-        print(f"  -> Backtest Run: {run_id} | Net PnL=₹{run_data['net_profit']:+,.2f} ({run_data['return_pct']:+.2f}%) | Trades={metrics['total_trades']}, WinRate={metrics['win_rate_pct']:.1f}%, ProfitFactor={metrics['profit_factor']:.2f}, Sharpe={metrics['sharpe_ratio']:.2f}")
+        print(f"  -> Backtest Run: {run_id} | Segment={run_data['market_segment']} | Net PnL=₹{run_data['net_profit']:+,.2f} ({run_data['return_pct']:+.2f}%) | Trades={metrics['total_trades']}, WinRate={metrics['win_rate_pct']:.1f}%, ProfitFactor={metrics['profit_factor']:.2f}, Sharpe={metrics['sharpe_ratio']:.2f}")
 
         # 49. Phase 8 Historical Prediction Evaluation Audit
         print("[50/51] Testing POST /api/v1/backtest/evaluate-predictions (Multi-Horizon Audit)...")
@@ -465,7 +459,9 @@ def probe():
         assert res_eval.status_code == 200
         eval_data = res_eval.json()
         assert len(eval_data["accuracy_by_horizon"]) >= 1
-        print(f"  -> Prediction Evaluation: Total evaluated={eval_data['total_evaluated']}, Directional Acc={eval_data['overall_directional_accuracy_pct']:.1f}%, Horizons={len(eval_data['accuracy_by_horizon'])}")
+        assert "unique_snapshots_evaluated" in eval_data
+        assert "sample_verdict" in eval_data
+        print(f"  -> Prediction Evaluation: Snapshots={eval_data['unique_snapshots_evaluated']}, Total Obs={eval_data['total_evaluated']}, Evaluable={eval_data['evaluable_observations_count']}, InsufficientData={eval_data['insufficient_data_count']}, DirectionalAcc={eval_data['overall_directional_accuracy_pct']:.1f}%, Verdict={eval_data['sample_verdict']}")
 
         # 50. Phase 8 Walk-Forward Validation & Module 13/14 Verification in Overview
         print("[51/51] Testing POST /api/v1/backtest/walk-forward & verifying Modules 13 & 14 in System Overview...")
@@ -473,14 +469,19 @@ def probe():
         assert res_wf.status_code == 200
         wf_data = res_wf.json()
         assert wf_data["total_windows"] == 3
-        assert wf_data["overfitting_verdict"] in ["ROBUST", "MODERATELY_DEGRADED", "SEVERELY_OVERFITTED"]
+        valid_verdicts = [
+            "ROBUST", "MODERATELY_DEGRADED", "SEVERELY_OVERFITTED",
+            "NO_TRADES", "NEGATIVE_IN_SAMPLE", "INSUFFICIENT_DATA"
+        ]
+        assert wf_data["overfitting_verdict"] in valid_verdicts
 
         sys_res5 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
         assert sys_res5.status_code == 200
         modules5 = {m["module_number"]: m for m in sys_res5.json()["modules"]}
         assert modules5[13]["status"] == "operational"
         assert modules5[14]["status"] == "operational"
-        print(f"  -> Walk-Forward Validation: WFE={wf_data['walk_forward_efficiency_ratio']:.2f}, Verdict={wf_data['overfitting_verdict']}")
+        wfe_str = f"{wf_data['walk_forward_efficiency_ratio']:.2f}" if wf_data['walk_forward_efficiency_ratio'] is not None else "N/A"
+        print(f"  -> Walk-Forward Validation: WFE={wfe_str}, Verdict={wf_data['overfitting_verdict']} | Reason: {wf_data.get('verdict_explanation')}")
         print(f"  -> Module 13 is OPERATIONAL: '{modules5[13]['status']}' ({modules5[13]['module_name']})")
         print(f"  -> Module 14 is OPERATIONAL: '{modules5[14]['status']}' ({modules5[14]['module_name']})")
 

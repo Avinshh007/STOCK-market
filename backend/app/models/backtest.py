@@ -89,7 +89,8 @@ class BacktestRun(Base):
     # Provenance & Audit
     data_provenance = Column(String(32), default="SIMULATED", nullable=False)  # REAL, SIMULATED, MIXED, UNKNOWN
     is_simulated = Column(Boolean, default=True, nullable=False)
-    cost_model_version = Column(String(32), default="NSE_EQUITY_INTRADAY_v1", nullable=False)
+    cost_model_version = Column(String(32), default="ESTIMATED_NSE_v2", nullable=False)
+    market_segment = Column(String(32), default="NSE_EQUITY_INTRADAY", nullable=False)
     bias_config_version = Column(String(20), default="1.0.0", nullable=False)
     strategy_parameters_json = Column(Text, nullable=False)
     cost_parameters_json = Column(Text, nullable=False)
@@ -138,6 +139,8 @@ class BacktestTrade(Base):
     net_pnl = Column(Float, nullable=False)
     pnl_percentage = Column(Float, nullable=False)
     is_winning_trade = Column(Boolean, nullable=False)
+    is_ambiguous_bar = Column(Boolean, default=False, nullable=False)
+    is_gap_exit = Column(Boolean, default=False, nullable=False)
     
     run = relationship("BacktestRun", back_populates="trades")
 

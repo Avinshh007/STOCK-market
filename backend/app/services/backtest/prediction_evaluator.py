@@ -1,14 +1,20 @@
 """
 Historical Prediction Evaluation Engine.
-Evaluates MarketBiasSnapshot predictions against subsequent realized market prices
-across configurable horizons (5m, 15m, 30m, 1h, 1d, 5d).
+Empirically audits whether Multi-Factor Market Bias Engine (Module 12) snapshots
+forecasted realized subsequent market movement across multiple discrete time horizons.
+
+Strictly enforces:
+- Future price timestamps strictly follow prediction timestamps (ts > snap_time).
+- Accurate session-aware rollover honoring NSE hours (09:15-15:30 IST / 03:45-10:00 UTC) and weekends.
+- Explicit INSUFFICIENT_DATA labeling when future candles are unavailable.
+- Clear reporting of unique snapshots vs multi-horizon evaluated observations.
+- Sample size reliability guards (INSUFFICIENT_SAMPLE flagged when N < 15).
 """
 
-from typing import List, Dict, Optional, Tuple, Any
+from typing import List, Dict, Tuple, Optional, Any
 from datetime import datetime, timezone, timedelta
 import pandas as pd
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
 
 from backend.app.models.market_bias import MarketBiasSnapshot
 from backend.app.models.backtest import PredictionEvaluation
@@ -19,7 +25,6 @@ from backend.app.schemas.backtest import (
     PredictionEvaluationSummaryResponse,
 )
 
-
 HORIZON_DELTAS = {
     "5m": timedelta(minutes=5),
     "15m": timedelta(minutes=15),
@@ -27,6 +32,16 @@ HORIZON_DELTAS = {
     "1h": timedelta(hours=1),
     "1d": timedelta(days=1),
     "5d": timedelta(days=7),  # 5 trading days approx 7 calendar days
+}
+
+# Maximum permissible time gap between target timestamp and available subsequent candle
+HORIZON_TOLERANCES = {
+    "5m": timedelta(minutes=5),
+    "15m": timedelta(minutes=10),
+    "30m": timedelta(minutes=15),
+    "1h": timedelta(minutes=30),
+    "1d": timedelta(hours=2),
+    "5d": timedelta(hours=6),
 }
 
 
@@ -48,6 +63,7 @@ class PredictionEvaluator:
         canonical = "BANK NIFTY" if "BANK" in symbol.upper() else ("FINNIFTY" if "FIN" in symbol.upper() else "NIFTY 50")
         inst_key = "NSE_INDEX|Nifty Bank" if "BANK" in canonical else ("NSE_INDEX|Nifty Fin Service" if "FIN" in canonical else "NSE_INDEX|Nifty 50")
 
+        # Query all unique snapshots
         snapshots = (
             db.query(MarketBiasSnapshot)
             .filter(MarketBiasSnapshot.symbol == canonical)
@@ -80,7 +96,13 @@ class PredictionEvaluator:
 
             for h in horizons:
                 target_time = cls._compute_target_session_time(snap_time, h)
-                future_price, has_data = cls._find_closest_future_price(target_time, candle_map, candle_times)
+                future_price, has_data = cls._find_closest_future_price(
+                    snap_time=snap_time,
+                    target_time=target_time,
+                    horizon=h,
+                    candle_map=candle_map,
+                    candle_times=candle_times,
+                )
 
                 if has_data and future_price is not None and ref_price > 0:
                     realized_chg = round(future_price - ref_price, 2)
@@ -162,23 +184,34 @@ class PredictionEvaluator:
                 db.rollback()
 
         # Compute aggregate statistics
-        horizon_summaries = cls._compute_horizon_summaries(evaluation_items, horizons)
+        unique_snaps = len(snapshots)
+        total_obs = len(evaluation_items)
+        evaluable_obs = sum(1 for e in evaluation_items if e.has_sufficient_data)
+        insufficient_data_cnt = total_obs - evaluable_obs
+
+        horizon_summaries = cls._compute_horizon_summaries(evaluation_items, horizons, unique_snaps)
         regime_acc = cls._compute_grouped_accuracy(evaluation_items, "market_regime")
         conv_acc = cls._compute_grouped_accuracy(evaluation_items, "conviction_bucket")
 
-        # Overall directional accuracy
-        dir_items = [e for e in evaluation_items if e.is_directional and e.has_sufficient_data]
-        correct_cnt = sum(1 for e in dir_items if e.accuracy_verdict == "CORRECT")
-        overall_acc = round((correct_cnt / len(dir_items)) * 100.0, 1) if dir_items else 0.0
+        # Overall directional accuracy computed strictly across evaluable directional items
+        dir_evaluable = [e for e in evaluation_items if e.is_directional and e.has_sufficient_data]
+        correct_cnt = sum(1 for e in dir_evaluable if e.accuracy_verdict == "CORRECT")
+        overall_acc = round((correct_cnt / len(dir_evaluable)) * 100.0, 1) if dir_evaluable else 0.0
+
+        sample_verdict = "STATISTICALLY_RELIABLE" if len(dir_evaluable) >= 15 else "INSUFFICIENT_SAMPLE"
 
         provenance_flags = {e.data_provenance for e in evaluation_items}
         agg_prov = "SIMULATED" if "SIMULATED" in provenance_flags or not provenance_flags else "REAL"
 
         return PredictionEvaluationSummaryResponse(
             symbol=canonical,
-            total_evaluated=len(evaluation_items),
+            unique_snapshots_evaluated=unique_snaps,
+            total_evaluated=total_obs,
+            evaluable_observations_count=evaluable_obs,
+            insufficient_data_count=insufficient_data_cnt,
+            directional_sample_count=len(dir_evaluable),
             overall_directional_accuracy_pct=overall_acc,
-            directional_sample_count=len(dir_items),
+            sample_verdict=sample_verdict,
             accuracy_by_horizon=horizon_summaries,
             accuracy_by_regime=regime_acc,
             accuracy_by_conviction=conv_acc,
@@ -190,7 +223,7 @@ class PredictionEvaluator:
 
     @classmethod
     def _compute_target_session_time(cls, start_time: datetime, horizon: str) -> datetime:
-        """Calculates future target timestamp honoring NSE trading session (09:15-15:30 IST)."""
+        """Calculates future target timestamp honoring NSE trading session (09:15-15:30 IST / 03:45-10:00 UTC)."""
         delta = HORIZON_DELTAS.get(horizon, timedelta(minutes=15))
         target = start_time + delta
 
@@ -199,7 +232,7 @@ class PredictionEvaluator:
         if target.hour >= 10:
             excess_mins = (target.hour - 10) * 60 + target.minute
             next_day = target + timedelta(days=1)
-            # Skip weekends
+            # Skip weekends (Saturday=5, Sunday=6)
             while next_day.weekday() >= 5:
                 next_day += timedelta(days=1)
             base_open = next_day.replace(hour=3, minute=45, second=0, microsecond=0)
@@ -210,22 +243,29 @@ class PredictionEvaluator:
     @classmethod
     def _find_closest_future_price(
         cls,
+        snap_time: datetime,
         target_time: datetime,
+        horizon: str,
         candle_map: Dict[datetime, float],
         candle_times: List[datetime],
     ) -> Tuple[Optional[float], bool]:
-        """Finds closest candle matching or immediately following target timestamp within 30 mins."""
+        """
+        Finds candle strictly AFTER prediction timestamp matching target timestamp within horizon tolerance.
+        Guarantees ts > snap_time (zero backward lookback contamination).
+        """
         if not candle_times:
             return None, False
 
-        # Look for exact or next available candle
+        tol = HORIZON_TOLERANCES.get(horizon, timedelta(minutes=15))
+
+        # Look for candle strictly after snap_time matching or within tolerance following target_time
         for ts in candle_times:
-            if ts >= target_time and (ts - target_time) <= timedelta(minutes=45):
+            if ts > snap_time and ts >= target_time and (ts - target_time) <= tol:
                 return candle_map[ts], True
 
-        # Check if closest candle within 15 mins before target
+        # Check if closest candle is between snap_time and target_time (within tolerance before target)
         for ts in reversed(candle_times):
-            if ts <= target_time and (target_time - ts) <= timedelta(minutes=15):
+            if ts > snap_time and ts <= target_time and (target_time - ts) <= tol:
                 return candle_map[ts], True
 
         return None, False
@@ -235,15 +275,19 @@ class PredictionEvaluator:
         cls,
         evaluations: List[PredictionEvaluationItem],
         horizons: List[str],
+        unique_snaps: int,
     ) -> List[HorizonAccuracySummary]:
         summaries = []
         for h in horizons:
             items = [e for e in evaluations if e.horizon == h]
-            dir_items = [e for e in items if e.is_directional and e.has_sufficient_data]
+            evaluable_items = [e for e in items if e.has_sufficient_data]
+            insufficient_cnt = len(items) - len(evaluable_items)
+
+            dir_items = [e for e in evaluable_items if e.is_directional]
             dir_correct = sum(1 for e in dir_items if e.accuracy_verdict == "CORRECT")
             dir_acc = round((dir_correct / len(dir_items)) * 100.0, 1) if dir_items else 0.0
 
-            neu_items = [e for e in items if not e.is_directional and e.has_sufficient_data]
+            neu_items = [e for e in evaluable_items if not e.is_directional]
             neu_correct = sum(1 for e in neu_items if e.accuracy_verdict == "NEUTRAL_CONTAINED")
             neu_acc = round((neu_correct / len(neu_items)) * 100.0, 1) if neu_items else 0.0
 
@@ -252,7 +296,10 @@ class PredictionEvaluator:
             summaries.append(
                 HorizonAccuracySummary(
                     horizon=h,
+                    unique_snapshots=unique_snaps,
                     total_predictions=len(items),
+                    evaluable_predictions=len(evaluable_items),
+                    insufficient_data_count=insufficient_cnt,
                     directional_predictions=len(dir_items),
                     correct_directional=dir_correct,
                     directional_accuracy_pct=dir_acc,

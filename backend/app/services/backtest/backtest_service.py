@@ -243,6 +243,7 @@ class BacktestService:
                     data_provenance=response.data_provenance,
                     is_simulated=response.is_simulated,
                     cost_model_version=response.cost_model_version,
+                    market_segment=response.market_segment,
                     bias_config_version=response.bias_config_version,
                     strategy_parameters_json=json.dumps(request.strategy_config.model_dump()),
                     cost_parameters_json=json.dumps(request.cost_config.model_dump()),
@@ -272,6 +273,8 @@ class BacktestService:
                         net_pnl=t.net_pnl,
                         pnl_percentage=t.pnl_percentage,
                         is_winning_trade=t.is_winning_trade,
+                        is_ambiguous_bar=t.is_ambiguous_bar,
+                        is_gap_exit=t.is_gap_exit,
                     )
                     db.add(trade_row)
 

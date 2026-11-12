@@ -91,6 +91,16 @@ with st.sidebar:
     require_mtf = st.checkbox("Require MTF Alignment Confirmation", value=True)
 
     st.subheader("Transaction Cost Model")
+    segment_options = [
+        "NSE_EQUITY_INTRADAY",
+        "NSE_INDEX_FUTURES",
+        "NSE_INDEX_OPTIONS",
+        "NSE_EQUITY_DELIVERY",
+    ]
+    selected_segment = st.selectbox("Market Segment", segment_options, index=0)
+    default_lot = 50 if ("NIFTY" in selected_symbol and "INDEX" in selected_segment) else 1
+    selected_lot = st.number_input("Trading Lot Size", min_value=1, max_value=500, value=default_lot, step=1)
+
     slippage_bps = st.slider("Estimated Slippage (Basis Points)", 0.0, 10.0, 2.0, 0.5)
     spread_bps = st.slider("Half-Spread (Basis Points)", 0.0, 5.0, 1.5, 0.5)
     flat_brokerage = st.number_input("Brokerage per Order (₹)", min_value=0.0, max_value=100.0, value=20.0, step=5.0)
@@ -122,16 +132,15 @@ backtest_payload = {
         "session_close_exit": True,
     },
     "cost_config": {
+        "market_segment": selected_segment,
         "brokerage_flat": float(flat_brokerage),
         "brokerage_pct": 0.0005,
-        "stt_rate": 0.00025,
-        "exchange_txn_rate": 0.0000297,
         "gst_rate": 0.18,
-        "stamp_duty_rate": 0.00003,
         "sebi_turnover_rate": 0.000001,
         "slippage_bps": float(slippage_bps),
         "spread_bps": float(spread_bps),
-        "cost_model_label": "ESTIMATED_NSE_INTRADAY_v1",
+        "lot_size": int(selected_lot),
+        "cost_model_label": "ESTIMATED_NSE_v2",
     },
 }
 
@@ -325,22 +334,40 @@ with tab_predictions:
 
     e_data = st.session_state.get("last_eval_result")
     if e_data:
-        ec1, ec2, ec3, ec4 = st.columns(4)
+        ec1, ec2, ec3, ec4, ec5 = st.columns(5)
         with ec1:
-            st.metric("Total Snapshots Evaluated", e_data.get("total_evaluated", 0))
+            st.metric("Unique Snapshots", e_data.get("unique_snapshots_evaluated", 0))
         with ec2:
-            st.metric("Directional Predictions", e_data.get("directional_sample_count", 0))
+            st.metric("Total Observations", e_data.get("total_evaluated", 0))
         with ec3:
-            dir_acc = e_data.get("overall_directional_accuracy_pct", 0.0)
-            st.metric("Overall Directional Accuracy", f"{dir_acc:.1f}%")
+            st.metric("Evaluable Observations", e_data.get("evaluable_observations_count", 0))
         with ec4:
-            st.metric("Evaluation Provenance", e_data.get("data_provenance", "SIMULATED"))
+            st.metric("Insufficient Future Data", e_data.get("insufficient_data_count", 0))
+        with ec5:
+            verdict_badge = e_data.get("sample_verdict", "INSUFFICIENT_SAMPLE")
+            st.metric("Sample Verdict", verdict_badge)
+
+        dir_acc = e_data.get("overall_directional_accuracy_pct", 0.0)
+        dir_count = e_data.get("directional_sample_count", 0)
+        st.info(f"📊 **Directional Sample Count:** {dir_count} evaluable | **Directional Accuracy:** {dir_acc:.1f}% | **Sample Status:** {verdict_badge}")
 
         st.markdown("#### Accuracy Across Horizons (09:15–15:30 IST Session Rollover Aware)")
         h_summaries = e_data.get("accuracy_by_horizon", [])
         if h_summaries:
             df_h = pd.DataFrame(h_summaries)
-            st.dataframe(df_h, use_container_width=True, hide_index=True)
+            cols_h = [
+                "horizon",
+                "unique_snapshots",
+                "total_predictions",
+                "evaluable_predictions",
+                "insufficient_data_count",
+                "directional_predictions",
+                "correct_directional",
+                "directional_accuracy_pct",
+                "sample_verdict",
+            ]
+            avail_h = [c for c in cols_h if c in df_h.columns]
+            st.dataframe(df_h[avail_h], use_container_width=True, hide_index=True)
 
             # Bar chart of accuracy by horizon
             fig_h = go.Figure(
@@ -417,25 +444,33 @@ with tab_walk_forward:
 
     wf_data = st.session_state.get("last_wf_result")
     if wf_data:
-        wfe = wf_data.get("walk_forward_efficiency_ratio", 0.0)
-        verdict = wf_data.get("overfitting_verdict", "ROBUST")
+        wfe = wf_data.get("walk_forward_efficiency_ratio")
+        verdict = wf_data.get("overfitting_verdict", "INSUFFICIENT_DATA")
+        explanation = wf_data.get("verdict_explanation", "")
         in_ret = wf_data.get("avg_in_sample_return_pct", 0.0)
         out_ret = wf_data.get("avg_out_of_sample_return_pct", 0.0)
 
         w1, w2, w3, w4 = st.columns(4)
         with w1:
-            st.metric("Walk-Forward Efficiency (WFE)", f"{wfe:.2f}", "Target >= 0.50")
+            wfe_text = f"{wfe:.2f}" if wfe is not None else "N/A"
+            wfe_sub = "Target >= 0.50" if wfe is not None else "Undefined (IS <= 0 or 0 Trades)"
+            st.metric("Walk-Forward Efficiency (WFE)", wfe_text, wfe_sub)
         with w2:
             st.metric("Avg In-Sample Return", f"{in_ret:+.2f}%")
         with w3:
             st.metric("Avg Out-of-Sample Return", f"{out_ret:+.2f}%")
         with w4:
             if verdict == "ROBUST":
-                st.success(f"Overfitting Verdict: **{verdict}**")
+                st.success(f"Verdict: **{verdict}**")
             elif verdict == "MODERATELY_DEGRADED":
-                st.warning(f"Overfitting Verdict: **{verdict}**")
+                st.warning(f"Verdict: **{verdict}**")
+            elif verdict in ["NO_TRADES", "NEGATIVE_IN_SAMPLE", "INSUFFICIENT_DATA"]:
+                st.info(f"Verdict: **{verdict}**")
             else:
-                st.error(f"Overfitting Verdict: **{verdict}**")
+                st.error(f"Verdict: **{verdict}**")
+
+        if explanation:
+            st.info(f"ℹ️ **Evaluation Analysis:** {explanation}")
 
         st.markdown("#### Sequential Rolling Window Performance")
         windows = wf_data.get("windows", [])
