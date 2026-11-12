@@ -48,6 +48,22 @@ from backend.app.schemas.analytics import (
     MarketStructureOverviewResponse,
 )
 
+from backend.app.schemas.options import (
+    OptionStrikeItemSchema,
+    OptionChainRowSchema,
+    OptionChainResponse,
+    GreeksTableResponse,
+    PCRResponse,
+    MaxPainPayoutItem,
+    MaxPainResponse,
+    OIAnalysisResponse,
+    IVSkewItem,
+    IVAnalysisResponse,
+    ExpiryOverviewItem,
+    ExpiryAnalysisResponse,
+    OptionsSimulationStatusResponse,
+)
+
 __all__ = [
     "HealthCheckResponse",
     "DetailedHealthResponse",
@@ -83,4 +99,17 @@ __all__ = [
     "CandlePatternsResponse",
     "TrendClassificationResponse",
     "MarketStructureOverviewResponse",
+    "OptionStrikeItemSchema",
+    "OptionChainRowSchema",
+    "OptionChainResponse",
+    "GreeksTableResponse",
+    "PCRResponse",
+    "MaxPainPayoutItem",
+    "MaxPainResponse",
+    "OIAnalysisResponse",
+    "IVSkewItem",
+    "IVAnalysisResponse",
+    "ExpiryOverviewItem",
+    "ExpiryAnalysisResponse",
+    "OptionsSimulationStatusResponse",
 ]

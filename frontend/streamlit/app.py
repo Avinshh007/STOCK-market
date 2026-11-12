@@ -40,6 +40,7 @@ with st.sidebar:
         - **🎯 Instrument Master**: Equities, F&O search
         - **📈 Market Data Monitor**: Multi-timeframe charts & live feed
         - **📊 Technical Analysis**: Indicators, S/R, Pivots & Patterns
+        - **🎯 Options Analytics**: Option Chain, Greeks, OI & Max Pain
         """
     )
     st.markdown("---")

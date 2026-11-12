@@ -161,6 +161,13 @@ cp config/.env.example .env
 - Candlestick Patterns: [http://127.0.0.1:8000/api/v1/analytics/candle-patterns?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m](http://127.0.0.1:8000/api/v1/analytics/candle-patterns?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m)
 - Trend Classification: [http://127.0.0.1:8000/api/v1/analytics/trend?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m](http://127.0.0.1:8000/api/v1/analytics/trend?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m)
 - Market Structure Overview: [http://127.0.0.1:8000/api/v1/analytics/market-structure?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m](http://127.0.0.1:8000/api/v1/analytics/market-structure?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m)
+- Option Chain: [http://127.0.0.1:8000/api/v1/options/chain?underlying_key=NSE_INDEX|Nifty+50](http://127.0.0.1:8000/api/v1/options/chain?underlying_key=NSE_INDEX|Nifty+50)
+- Option Greeks: [http://127.0.0.1:8000/api/v1/options/greeks?underlying_key=NSE_INDEX|Nifty+50](http://127.0.0.1:8000/api/v1/options/greeks?underlying_key=NSE_INDEX|Nifty+50)
+- Put-Call Ratio: [http://127.0.0.1:8000/api/v1/options/pcr?underlying_key=NSE_INDEX|Nifty+50](http://127.0.0.1:8000/api/v1/options/pcr?underlying_key=NSE_INDEX|Nifty+50)
+- Max Pain: [http://127.0.0.1:8000/api/v1/options/max-pain?underlying_key=NSE_INDEX|Nifty+50](http://127.0.0.1:8000/api/v1/options/max-pain?underlying_key=NSE_INDEX|Nifty+50)
+- Open Interest Analysis: [http://127.0.0.1:8000/api/v1/options/oi-analysis?underlying_key=NSE_INDEX|Nifty+50](http://127.0.0.1:8000/api/v1/options/oi-analysis?underlying_key=NSE_INDEX|Nifty+50)
+- Implied Volatility Skew: [http://127.0.0.1:8000/api/v1/options/iv-analysis?underlying_key=NSE_INDEX|Nifty+50](http://127.0.0.1:8000/api/v1/options/iv-analysis?underlying_key=NSE_INDEX|Nifty+50)
+- Multi-Expiry Comparison: [http://127.0.0.1:8000/api/v1/options/expiry-analysis?underlying_key=NSE_INDEX|Nifty+50](http://127.0.0.1:8000/api/v1/options/expiry-analysis?underlying_key=NSE_INDEX|Nifty+50)
 
 ### Start the Streamlit Dashboard
 ```powershell
@@ -173,6 +180,7 @@ cp config/.env.example .env
   - Page 4: 🎯 Instrument Master
   - Page 5: 📈 Market Data Monitor (Candlestick & Volume Charts, Live Feed)
   - Page 6: 📊 Technical Analysis (Multi-Indicator Overlays, Pivots, S/R Zones & Patterns)
+  - Page 7: 🎯 Options Analytics (Option Chain Matrix, Greeks, OI Buildup, Max Pain & Skew)
 
 ---
 
@@ -199,7 +207,7 @@ Run the comprehensive pytest suite:
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-All 83 unit and integration tests validate:
+All 105 unit and integration tests validate:
 - Configuration parsing and CORS policy
 - SQLite engine initialization and table seeding
 - Health, DB ping, and detailed latency metrics
@@ -222,6 +230,18 @@ All 83 unit and integration tests validate:
 - Candlestick pattern recognition (Doji, Hammer, Shooting Star, Bullish/Bearish Engulfing)
 - Trend classification engine (BULLISH, BEARISH, SIDEWAYS with conviction %)
 - All 6 Technical Analysis REST endpoints (/api/v1/analytics/*)
+- Black-Scholes European Call and Put theoretical pricing against known benchmarks
+- Put-Call Parity exact mathematical validation
+- Option Greeks (Delta bounds, Gamma symmetry, calendar-day Theta, 1% Vega, 1% Rho)
+- Edge-case handling (expired T=0, zero volatility, deep ITM/OTM)
+- Numerical Implied Volatility (IV) inversion solver accuracy & arbitrage bounds
+- ATM strike detection and moneyness classification (ITM, ATM, OTM)
+- Put-Call Ratio (PCR OI and Volume ratios) and sentiment interpretation
+- Max Pain minimum aggregate writer loss arithmetic
+- Open Interest distribution, concentration %, Call Wall, Put Wall, and Buildup
+- Implied Volatility skew/smile curves and historical IV percentile
+- SQLite persistence of OptionChainSnapshot, OptionOIHistory, OptionGreek
+- All Options Analytics REST endpoints (/api/v1/options/*)
 
 ---
 

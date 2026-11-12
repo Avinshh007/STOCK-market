@@ -1,7 +1,8 @@
 """
 Live diagnostic verification script.
-Starts FastAPI backend in a background process, queries all Phase 0-3 endpoints,
-verifies technical indicators and market structure calculations, and cleanly shuts down.
+Starts FastAPI backend in a background process, queries all Phase 0-4 endpoints,
+verifies technical indicators, market structure, options chain, Greeks, and Max Pain calculations,
+and cleanly shuts down.
 """
 
 import os
@@ -11,13 +12,19 @@ import subprocess
 from pathlib import Path
 import requests
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 def probe():
     env = os.environ.copy()
     env["PYTHONPATH"] = str(PROJECT_ROOT)
 
-    print("[1/15] Starting FastAPI backend on http://127.0.0.1:8000...")
+    print("[1/23] Starting FastAPI backend on http://127.0.0.1:8000...")
     proc = subprocess.Popen([sys.executable, "scripts/run_backend.py"], env=env)
     
     try:
@@ -38,101 +45,157 @@ def probe():
             raise RuntimeError("Backend server failed to start within timeout.")
         
         # 1. Health
-        print("[2/15] Testing GET /api/v1/health...")
+        print("[2/23] Testing GET /api/v1/health...")
         res = requests.get("http://127.0.0.1:8000/api/v1/health", timeout=5)
         assert res.status_code == 200
         print("  -> Health OK:", res.json()["status"])
         
         # 2. Upstox
-        print("[3/15] Testing GET /api/v1/upstox/status...")
+        print("[3/23] Testing GET /api/v1/upstox/status...")
         res_auth = requests.get("http://127.0.0.1:8000/api/v1/upstox/status", timeout=5)
         assert res_auth.status_code == 200
         print("  -> Upstox status OK (is_authenticated:", res_auth.json()["is_authenticated"], ")")
         
         # 3. Instruments
-        print("[4/15] Testing GET /api/v1/instruments/status...")
+        print("[4/23] Testing GET /api/v1/instruments/status...")
         res_inst = requests.get("http://127.0.0.1:8000/api/v1/instruments/status", timeout=5)
         assert res_inst.status_code == 200
         print("  -> Total instruments:", res_inst.json().get("total_instruments"))
 
         # 4. Market Feed Status
-        print("[5/15] Testing GET /api/v1/market/status...")
+        print("[5/23] Testing GET /api/v1/market/status...")
         res_mkt = requests.get("http://127.0.0.1:8000/api/v1/market/status", timeout=5)
         assert res_mkt.status_code == 200
         mkt_status = res_mkt.json()
         print(f"  -> Feed provider: {mkt_status.get('feed_provider')}, is_simulated: {mkt_status.get('is_simulated')}")
 
         # 5. Market Candles
-        print("[6/15] Testing GET /api/v1/market/candles?instrument_key=NSE_INDEX|Nifty+50&timeframe=1m...")
+        print("[6/23] Testing GET /api/v1/market/candles?instrument_key=NSE_INDEX|Nifty+50&timeframe=1m...")
         res_candles = requests.get("http://127.0.0.1:8000/api/v1/market/candles?instrument_key=NSE_INDEX|Nifty+50&timeframe=1m&page_size=5", timeout=5)
         assert res_candles.status_code == 200
         c_data = res_candles.json()
         print(f"  -> Total candles: {c_data.get('total_candles')}, Label: '{c_data.get('label')}'")
 
         # 6. Latest Quote
-        print("[7/15] Testing GET /api/v1/market/latest...")
+        print("[7/23] Testing GET /api/v1/market/latest...")
         res_latest = requests.get("http://127.0.0.1:8000/api/v1/market/latest", timeout=5)
         assert res_latest.status_code == 200
         print(f"  -> Received {len(res_latest.json())} active quote snapshots")
 
         # 7. Data Quality
-        print("[8/15] Testing GET /api/v1/market/data-quality...")
+        print("[8/23] Testing GET /api/v1/market/data-quality...")
         res_dq = requests.get("http://127.0.0.1:8000/api/v1/market/data-quality", timeout=5)
         assert res_dq.status_code == 200
         print(f"  -> Freshness status: {res_dq.json().get('freshness_status')}")
 
         # 8. Technical Indicators
-        print("[9/15] Testing GET /api/v1/analytics/indicators...")
+        print("[9/23] Testing GET /api/v1/analytics/indicators...")
         res_ind = requests.get("http://127.0.0.1:8000/api/v1/analytics/indicators?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m&limit=50", timeout=5)
         assert res_ind.status_code == 200
         ind_data = res_ind.json()
         print(f"  -> Indicators calculated on {ind_data.get('candles_count')} candles. Latest EMA9: {ind_data['latest_indicators'].get('ema_9')}, RSI14: {ind_data['latest_indicators'].get('rsi_14')}")
 
         # 9. Daily Pivots
-        print("[10/15] Testing GET /api/v1/analytics/pivots...")
+        print("[10/23] Testing GET /api/v1/analytics/pivots...")
         res_piv = requests.get("http://127.0.0.1:8000/api/v1/analytics/pivots?instrument_key=NSE_INDEX|Nifty+50", timeout=5)
         assert res_piv.status_code == 200
         piv_data = res_piv.json()
         print(f"  -> Classic Pivot P: {piv_data.get('pivot')}, R1: {piv_data.get('r1')}, S1: {piv_data.get('s1')}")
 
         # 10. Support & Resistance Zones
-        print("[11/15] Testing GET /api/v1/analytics/support-resistance...")
+        print("[11/23] Testing GET /api/v1/analytics/support-resistance...")
         res_sr = requests.get("http://127.0.0.1:8000/api/v1/analytics/support-resistance?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m", timeout=5)
         assert res_sr.status_code == 200
         sr_data = res_sr.json()
         print(f"  -> Detected {len(sr_data.get('supports', []))} support zones and {len(sr_data.get('resistances', []))} resistance zones")
 
         # 11. Candlestick Patterns
-        print("[12/15] Testing GET /api/v1/analytics/candle-patterns...")
+        print("[12/23] Testing GET /api/v1/analytics/candle-patterns...")
         res_pat = requests.get("http://127.0.0.1:8000/api/v1/analytics/candle-patterns?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m", timeout=5)
         assert res_pat.status_code == 200
         pat_data = res_pat.json()
         print(f"  -> Identified {pat_data.get('total_patterns')} candlestick patterns")
 
         # 12. Trend Classification
-        print("[13/15] Testing GET /api/v1/analytics/trend...")
+        print("[13/23] Testing GET /api/v1/analytics/trend...")
         res_trd = requests.get("http://127.0.0.1:8000/api/v1/analytics/trend?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m", timeout=5)
         assert res_trd.status_code == 200
         trd_data = res_trd.json()
         print(f"  -> Trend Verdict: {trd_data.get('trend')} (Conviction: {trd_data.get('conviction')})")
 
         # 13. Market Structure Overview
-        print("[14/15] Testing GET /api/v1/analytics/market-structure...")
+        print("[14/23] Testing GET /api/v1/analytics/market-structure...")
         res_ms = requests.get("http://127.0.0.1:8000/api/v1/analytics/market-structure?instrument_key=NSE_INDEX|Nifty+50&timeframe=5m", timeout=5)
         assert res_ms.status_code == 200
         ms_data = res_ms.json()
         print(f"  -> Structure Overview OK: Gap: {ms_data.get('gap', {}).get('gap_type')}, OR: {ms_data.get('opening_range')}")
 
-        # 14. Simulation Start & Stop
-        print("[15/15] Testing Simulation Start & Stop lifecycle...")
-        start_res = requests.post("http://127.0.0.1:8000/api/v1/market/simulation/start", timeout=5)
-        assert start_res.status_code == 200
-        time.sleep(1)
-        stop_res = requests.post("http://127.0.0.1:8000/api/v1/market/simulation/stop", timeout=5)
-        assert stop_res.status_code == 200
-        print("  -> Simulation lifecycle start/stop confirmed OK")
+        # 14. Option Chain
+        print("[15/23] Testing GET /api/v1/options/chain...")
+        res_chain = requests.get("http://127.0.0.1:8000/api/v1/options/chain?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
+        assert res_chain.status_code == 200
+        ch_data = res_chain.json()
+        print(f"  -> Option Chain OK: {len(ch_data['chain'])} strikes. ATM: Rs.{ch_data['atm_strike']}, Max Pain: Rs.{ch_data['max_pain']}, PCR(OI): {ch_data['pcr_oi']}")
+
+        # 15. Option Greeks
+        print("[16/23] Testing GET /api/v1/options/greeks...")
+        res_greeks = requests.get("http://127.0.0.1:8000/api/v1/options/greeks?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
+        assert res_greeks.status_code == 200
+        gk_data = res_greeks.json()
+        print(f"  -> Greeks computed across {len(gk_data['greeks'])} strikes. ATM Call Delta: {gk_data['greeks'][len(gk_data['greeks'])//2]['call_delta']}")
+
+        # 16. Put-Call Ratio
+        print("[17/23] Testing GET /api/v1/options/pcr...")
+        res_pcr = requests.get("http://127.0.0.1:8000/api/v1/options/pcr?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
+        assert res_pcr.status_code == 200
+        pcr_data = res_pcr.json()
+        print(f"  -> PCR(OI): {pcr_data['pcr_oi']}, PCR(Vol): {pcr_data['pcr_volume']}, Interpretation: '{pcr_data['interpretation']}'")
+
+        # 17. Max Pain
+        print("[18/23] Testing GET /api/v1/options/max-pain...")
+        res_pain = requests.get("http://127.0.0.1:8000/api/v1/options/max-pain?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
+        assert res_pain.status_code == 200
+        pain_data = res_pain.json()
+        print(f"  -> Max Pain Strike: Rs.{pain_data['max_pain_strike']}, Min Writer Loss: Rs.{pain_data['min_total_payout']:,.0f}")
+
+        # 18. Open Interest Analytics
+        print("[19/23] Testing GET /api/v1/options/oi-analysis...")
+        res_oi = requests.get("http://127.0.0.1:8000/api/v1/options/oi-analysis?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
+        assert res_oi.status_code == 200
+        oi_data = res_oi.json()
+        print(f"  -> Call Wall: Rs.{oi_data['call_wall_strike']} ({oi_data['call_wall_oi']:,} OI), Put Wall: Rs.{oi_data['put_wall_strike']} ({oi_data['put_wall_oi']:,} OI)")
+
+        # 19. IV Skew & Smile
+        print("[20/23] Testing GET /api/v1/options/iv-analysis...")
+        res_iv = requests.get("http://127.0.0.1:8000/api/v1/options/iv-analysis?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
+        assert res_iv.status_code == 200
+        iv_data = res_iv.json()
+        print(f"  -> ATM IV: {iv_data['atm_iv']}%, 25-Delta Skew: {iv_data['iv_skew']:+}%")
+
+        # 20. Multi-Expiry Analysis
+        print("[21/23] Testing GET /api/v1/options/expiry-analysis...")
+        res_exp = requests.get("http://127.0.0.1:8000/api/v1/options/expiry-analysis?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
+        assert res_exp.status_code == 200
+        exp_data = res_exp.json()
+        print(f"  -> Compared {len(exp_data['expiries'])} upcoming derivative expiries")
+
+        # 21. Options Simulation Start & Stop
+        print("[22/23] Testing Options Simulation Start & Stop...")
+        opt_start = requests.post("http://127.0.0.1:8000/api/v1/options/simulation/start", timeout=5)
+        assert opt_start.status_code == 200
+        opt_stop = requests.post("http://127.0.0.1:8000/api/v1/options/simulation/stop", timeout=5)
+        assert opt_stop.status_code == 200
+        print("  -> Options simulation lifecycle start/stop confirmed OK")
+
+        # 22. Module 6 Verification
+        print("[23/23] Verifying Module 6 (Options analytics) status...")
+        sys_res = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
+        assert sys_res.status_code == 200
+        modules = {m["module_number"]: m for m in sys_res.json()["modules"]}
+        assert modules[6]["status"] == "operational"
+        print(f"  -> Module 6 is OPERATIONAL: '{modules[6]['status']}' ({modules[6]['module_name']})")
         
-        print("\nAll 15 live probe endpoints succeeded with 100% pass rate!")
+        print("\nAll 23 live probe endpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

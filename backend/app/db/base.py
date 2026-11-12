@@ -10,6 +10,13 @@ from backend.app.models.upstox import UpstoxToken
 from backend.app.models.instrument import Instrument, InstrumentSyncMeta
 from backend.app.models.market_data import MarketCandle, DataQualityLog, MarketFeedState
 from backend.app.models.market_structure import MarketStructureLevel, DetectedCandlePattern
+from backend.app.models.options import (
+    OptionContract,
+    OptionChainSnapshot,
+    OptionOIHistory,
+    OptionGreek,
+    OptionsAnalyticsSnapshot,
+)
 
 __all__ = [
     "Base",
@@ -24,4 +31,9 @@ __all__ = [
     "MarketFeedState",
     "MarketStructureLevel",
     "DetectedCandlePattern",
+    "OptionContract",
+    "OptionChainSnapshot",
+    "OptionOIHistory",
+    "OptionGreek",
+    "OptionsAnalyticsSnapshot",
 ]

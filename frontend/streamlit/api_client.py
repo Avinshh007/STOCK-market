@@ -369,6 +369,140 @@ class BackendAPIClient:
             pass
         return None
 
+    # --- Options Analytics & Derivatives Endpoints ---
+
+    def get_option_chain(
+        self,
+        underlying_key: str = "NSE_INDEX|Nifty 50",
+        expiry: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries full option chain with CE/PE matrix and Greeks."""
+        params = {"underlying_key": underlying_key}
+        if expiry:
+            params["expiry"] = expiry
+        try:
+            res = requests.get(f"{self.base_url}/options/chain", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_option_greeks(
+        self,
+        underlying_key: str = "NSE_INDEX|Nifty 50",
+        expiry: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries option Greeks table."""
+        params = {"underlying_key": underlying_key}
+        if expiry:
+            params["expiry"] = expiry
+        try:
+            res = requests.get(f"{self.base_url}/options/greeks", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_option_pcr(
+        self,
+        underlying_key: str = "NSE_INDEX|Nifty 50",
+        expiry: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries Put-Call Ratio analytics."""
+        params = {"underlying_key": underlying_key}
+        if expiry:
+            params["expiry"] = expiry
+        try:
+            res = requests.get(f"{self.base_url}/options/pcr", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_option_max_pain(
+        self,
+        underlying_key: str = "NSE_INDEX|Nifty 50",
+        expiry: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries Max Pain strike and payout distribution table."""
+        params = {"underlying_key": underlying_key}
+        if expiry:
+            params["expiry"] = expiry
+        try:
+            res = requests.get(f"{self.base_url}/options/max-pain", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_option_oi_analysis(
+        self,
+        underlying_key: str = "NSE_INDEX|Nifty 50",
+        expiry: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries Open Interest distribution, concentration, and buildup."""
+        params = {"underlying_key": underlying_key}
+        if expiry:
+            params["expiry"] = expiry
+        try:
+            res = requests.get(f"{self.base_url}/options/oi-analysis", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_option_iv_analysis(
+        self,
+        underlying_key: str = "NSE_INDEX|Nifty 50",
+        expiry: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Queries Implied Volatility skew, ATM IV, and percentile."""
+        params = {"underlying_key": underlying_key}
+        if expiry:
+            params["expiry"] = expiry
+        try:
+            res = requests.get(f"{self.base_url}/options/iv-analysis", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_option_expiry_analysis(
+        self,
+        underlying_key: str = "NSE_INDEX|Nifty 50",
+    ) -> Optional[Dict[str, Any]]:
+        """Queries comparative metrics across upcoming expiries."""
+        params = {"underlying_key": underlying_key}
+        try:
+            res = requests.get(f"{self.base_url}/options/expiry-analysis", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def start_options_simulation(self) -> bool:
+        """Starts options simulation feed."""
+        try:
+            res = requests.post(f"{self.base_url}/options/simulation/start", timeout=self.timeout)
+            return res.status_code == 200
+        except Exception:
+            return False
+
+    def stop_options_simulation(self) -> bool:
+        """Stops options simulation feed."""
+        try:
+            res = requests.post(f"{self.base_url}/options/simulation/stop", timeout=self.timeout)
+            return res.status_code == 200
+        except Exception:
+            return False
+
 
 # Singleton client instance
 api_client = BackendAPIClient()
