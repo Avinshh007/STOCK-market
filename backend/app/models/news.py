@@ -5,7 +5,7 @@ impact horizons, and operational telemetry.
 """
 
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Float, Text, Index
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Float, Text, Index, ForeignKey
 from backend.app.core.database import Base
 
 
@@ -110,7 +110,7 @@ class SourceSyncLog(Base):
     __tablename__ = "source_sync_logs"
 
     id = Column(Integer, primary_key=True, index=True)
-    source_id = Column(Integer, nullable=True, index=True)
+    source_id = Column(Integer, ForeignKey("intelligence_sources.id", ondelete="SET NULL"), nullable=True, index=True)
     source_name = Column(String(100), nullable=False, index=True)
     sync_timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
     status = Column(String(30), nullable=False)  # SUCCESS, PARTIAL, ERROR, SKIPPED, AUTH_REQUIRED, LICENSE_REQUIRED

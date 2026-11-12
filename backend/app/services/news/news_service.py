@@ -517,10 +517,10 @@ class NewsService:
                 else:
                     classification = "AUTH_REQUIRED"
                     auth_cnt += 1
-            elif s.health_status == "ERROR":
+            elif s.health_status == "ERROR" or (latest_log and latest_log.status == "ERROR") or (http_code and http_code >= 400):
                 classification = "TEMPORARILY_UNAVAILABLE"
                 unavail_cnt += 1
-            elif s.operational_status == "OPERATIONAL" or s.health_status in ("HEALTHY", "DEGRADED"):
+            elif (s.articles_count or 0) > 0 or s.last_successful_sync is not None or s.operational_status == "OPERATIONAL":
                 classification = "OPERATIONAL"
                 op_cnt += 1
             else:

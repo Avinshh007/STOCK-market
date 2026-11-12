@@ -92,6 +92,12 @@ class EventGroupingService:
 
                 jaccard = calculate_jaccard_similarity(meta_i["tokens"], meta_j["tokens"])
 
+                # Guard against grouping distinct companies reporting independent events
+                if meta_i["entity"] and meta_j["entity"] and meta_i["entity"] != meta_j["entity"]:
+                    # Only group if both articles explicitly mention both entities (e.g., cross-entity merger or joint deal)
+                    if not (meta_i["entity"].lower() in meta_j["tokens"] or meta_j["entity"].lower() in meta_i["tokens"]):
+                        continue
+
                 # Boost similarity if they share primary entity or specific event category
                 has_shared_entity = (
                     meta_i["entity"] is not None
