@@ -1,0 +1,193 @@
+# Market Analyzer — Professional Personal Trading Intelligence
+
+A high-performance personal trading intelligence platform engineered with a decoupled **FastAPI** backend, **Streamlit** dashboard (Version 1), **SQLite** versioned persistence layer, and a dedicated **Market Intelligence Hub**.
+
+---
+
+## 🛠️ Technology Stack
+
+| Layer | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Language** | Python 3.11+ | High-performance async runtime |
+| **Backend API** | FastAPI + Uvicorn | Decoupled REST services & websockets |
+| **Frontend V1** | Streamlit | Real-time monitoring & intelligence UI |
+| **Frontend V2 (Future)** | React | Institutional trading interface |
+| **Database** | SQLite (Dev) / PostgreSQL (Prod) | Structured state, audits & registries |
+| **Cache & State** | Redis (when required) | Hot state caching & live price buffering |
+| **Analytics** | pandas, NumPy, pandas-ta | Quantitative & technical computations |
+| **Scheduler** | APScheduler (Celery for scale) | Multi-source scheduled ingestion |
+| **AI Intelligence** | Claude API (Anthropic) | Verified financial news summarization |
+| **Broker Integration** | Upstox API | Market data feed & gated execution |
+
+---
+
+## 🏛️ 22 Core Architecture Modules
+
+Market Analyzer is architected into 22 decoupled modules:
+
+```text
+ 1. Upstox Authentication          12. Market Bias Engine
+ 2. Instrument Master              13. Strategy Framework
+ 3. Historical Market Data         14. Backtesting Engine
+ 4. Live Market Feed               15. Risk Management (Risk Gate)
+ 5. Technical Analysis             16. Paper Trading Engine
+ 6. Options Analytics              17. Order Execution Gate
+ 7. Market Structure               18. Position and P&L Tracking
+ 8. Market Regime Detection        19. Trade Journal
+ 9. News Intelligence              20. Notification Engine
+10. Global Market Cues             21. Quantitative Reporting
+11. FII/DII Institutional Flows    22. System Monitoring
+```
+
+---
+
+## 📁 Project Directory Structure
+
+```text
+proj stocks/
+├── backend/
+│   └── app/
+│       ├── api/
+│       │   └── v1/
+│       │       ├── endpoints/
+│       │       │   ├── health.py            # /health, /health/detailed, /health/db
+│       │       │   ├── system.py            # /system/modules, /system/overview
+│       │       │   └── intelligence.py      # /intelligence/sources, toggle
+│       │       └── api.py                   # Master API router
+│       ├── core/
+│       │   ├── config.py                    # Pydantic Settings & .env loader
+│       │   ├── database.py                  # SQLAlchemy engine & session factory
+│       │   ├── exceptions.py                # Domain exception handlers
+│       │   └── logging.py                   # Structured Loguru logging
+│       ├── db/
+│       │   ├── base.py                      # SQLAlchemy Base with all models
+│       │   └── init_db.py                   # Database table generator & seeders
+│       ├── models/
+│       │   ├── system.py                    # ModuleStatus, SystemAuditLog
+│       │   └── intelligence.py              # IntelligenceSource registry
+│       ├── schemas/
+│       │   ├── health.py                    # Health diagnostic schemas
+│       │   ├── system.py                    # Module status schemas
+│       │   └── intelligence.py              # Source registry schemas
+│       ├── services/
+│       │   ├── health_service.py            # Latency & subsystem health
+│       │   ├── system_service.py            # Module registry management
+│       │   └── intelligence_service.py      # Source registry & toggle
+│       └── main.py                          # FastAPI master application
+├── config/
+│   └── .env.example                         # Environment configuration template
+├── data/                                    # SQLite database storage
+├── frontend/
+│   └── streamlit/
+│       ├── components/
+│       │   ├── header.py                    # Reusable header banner
+│       │   └── metrics.py                   # Metric cards & status pills
+│       ├── pages/
+│       │   ├── 1_📊_System_Monitor.py       # Detailed system & module metrics
+│       │   └── 2_📰_Market_Intelligence.py  # Intelligence source registry
+│       ├── api_client.py                    # Resilient backend API client
+│       ├── app.py                           # Main dashboard page
+│       └── config.py                        # Streamlit configuration
+├── logs/                                    # Rotated log files
+├── scripts/
+│   ├── run_backend.py                       # FastAPI launcher
+│   ├── run_frontend.py                      # Streamlit launcher
+│   └── probe_server.py                      # Live probe verification script
+├── tests/
+│   ├── conftest.py                          # Pytest fixtures & in-memory test DB
+│   └── unit/
+│       ├── test_config.py
+│       ├── test_database.py
+│       ├── test_health_endpoints.py
+│       ├── test_intelligence_endpoints.py
+│       ├── test_logging.py
+│       └── test_system_endpoints.py
+├── .env                                     # Local environment file
+├── .gitignore
+├── pyproject.toml
+├── README.md
+└── requirements.txt
+```
+
+---
+
+## ⚡ Setup & Installation
+
+### 1. Prerequisites
+- Python 3.11 or higher
+- PowerShell or Bash terminal
+
+### 2. Virtual Environment Setup
+```powershell
+# Create virtual environment
+python -m venv .venv
+
+# Activate virtual environment
+# Windows:
+.\.venv\Scripts\Activate.ps1
+# Linux / macOS:
+source .venv/bin/activate
+```
+
+### 3. Install Dependencies
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Configure Environment Variables
+Copy `config/.env.example` to `.env` (a safe default development `.env` is already created):
+```bash
+cp config/.env.example .env
+```
+
+---
+
+## 🚀 Running the Application
+
+### Start the FastAPI Backend
+```powershell
+.\.venv\Scripts\python.exe scripts/run_backend.py
+```
+*Or directly with Uvicorn:*
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+- Swagger API Docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+- Health Check: [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health)
+- System Overview: [http://127.0.0.1:8000/api/v1/system/overview](http://127.0.0.1:8000/api/v1/system/overview)
+
+### Start the Streamlit Dashboard
+In a second terminal:
+```powershell
+.\.venv\Scripts\python.exe scripts/run_frontend.py
+```
+*Or directly with Streamlit:*
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run frontend/streamlit/app.py --server.port 8501
+```
+- Streamlit Cockpit: [http://localhost:8501](http://localhost:8501)
+
+---
+
+## 🧪 Running Unit Tests
+
+Run the comprehensive pytest suite:
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+All 17 tests validate:
+- Configuration parsing and CORS policy
+- SQLite engine initialization and table seeding
+- Health, DB ping, and detailed latency metrics
+- 22 architectural modules sequence and statuses
+- Market Intelligence Source Registry filtering and toggling
+- Domain exception handling and structured logging
+
+---
+
+## 🔒 Development Safety Rules & Boundaries
+
+1. **Independent Risk Gate**: Order execution is completely decoupled from dashboard analytics. All future real or paper orders must pass an independent pre-trade risk filter.
+2. **Data Integrity**: Real and simulated data are strictly partitioned. No mock market data will ever be presented as real.
+3. **No Paywall / Bot Bypassing**: News and market data are ingested strictly through permitted RSS feeds, official APIs, or licensed endpoints.

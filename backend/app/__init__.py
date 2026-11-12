@@ -1,0 +1,1 @@
+"""Market Analyzer Application Core."""

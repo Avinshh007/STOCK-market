@@ -1,0 +1,14 @@
+"""
+Master API v1 router definition.
+Mounts individual domain routers.
+"""
+
+from fastapi import APIRouter
+from backend.app.api.v1.endpoints import health, system, intelligence
+
+api_router = APIRouter()
+
+# Mount Sub-routers
+api_router.include_router(health.router)
+api_router.include_router(system.router)
+api_router.include_router(intelligence.router)
