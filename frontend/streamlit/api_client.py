@@ -897,6 +897,122 @@ class BackendAPIClient:
             pass
         return None
 
+    # -------------------------------------------------------------
+    # Module 13 & 14: Backtesting Engine & Strategy Validation (Phase 8)
+    # -------------------------------------------------------------
+    def get_backtest_status(self) -> Optional[Dict[str, Any]]:
+        """Queries operational telemetry for Modules 13 and 14."""
+        try:
+            res = requests.get(f"{self.base_url}/backtest/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_backtest_datasets(self) -> Optional[List[Dict[str, Any]]]:
+        """Queries catalog of registered historical datasets."""
+        try:
+            res = requests.get(f"{self.base_url}/backtest/datasets", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_backtest_strategies(self) -> Optional[List[Dict[str, Any]]]:
+        """Queries registered strategy templates."""
+        try:
+            res = requests.get(f"{self.base_url}/backtest/strategies", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def run_backtest(self, payload: Dict[str, Any], persist: bool = True) -> Optional[Dict[str, Any]]:
+        """Executes event-driven backtesting run."""
+        try:
+            res = requests.post(f"{self.base_url}/backtest/run", json=payload, params={"persist": persist}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_backtest_runs(self, skip: int = 0, limit: int = 20) -> Optional[List[Dict[str, Any]]]:
+        """Queries past backtest execution run history."""
+        try:
+            res = requests.get(f"{self.base_url}/backtest/runs", params={"skip": skip, "limit": limit}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_backtest_run_details(self, run_id: str) -> Optional[Dict[str, Any]]:
+        """Queries detailed results for a specific backtest run."""
+        try:
+            res = requests.get(f"{self.base_url}/backtest/runs/{run_id}", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_backtest_trades(self, run_id: str, skip: int = 0, limit: int = 100) -> Optional[List[Dict[str, Any]]]:
+        """Queries individual simulated trades for a run."""
+        try:
+            res = requests.get(f"{self.base_url}/backtest/runs/{run_id}/trades", params={"skip": skip, "limit": limit}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_backtest_metrics(self, run_id: str) -> Optional[Dict[str, Any]]:
+        """Queries performance and risk metrics for a run."""
+        try:
+            res = requests.get(f"{self.base_url}/backtest/runs/{run_id}/metrics", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def evaluate_predictions(self, symbol: str = "NIFTY 50", horizons: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Evaluates historical bias snapshots against realized future prices."""
+        params = {"symbol": symbol}
+        if horizons:
+            params["horizons"] = horizons
+        try:
+            res = requests.post(f"{self.base_url}/backtest/evaluate-predictions", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def run_walk_forward(self, payload: Dict[str, Any], num_windows: int = 3) -> Optional[Dict[str, Any]]:
+        """Executes walk-forward rolling window out-of-sample validation."""
+        try:
+            res = requests.post(f"{self.base_url}/backtest/walk-forward", json=payload, params={"num_windows": num_windows}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_benchmarks(self, symbol: str = "NIFTY 50", timeframe: str = "15m") -> Optional[List[Dict[str, Any]]]:
+        """Queries baseline benchmark strategies (Buy & Hold, No-Trade, EMA Crossover)."""
+        try:
+            res = requests.get(f"{self.base_url}/backtest/benchmarks", params={"symbol": symbol, "timeframe": timeframe}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()

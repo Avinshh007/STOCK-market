@@ -22,6 +22,14 @@ from backend.app.models.global_market import (
     GlobalDataSyncLog,
 )
 from backend.app.models.market_bias import MarketBiasSnapshot, BiasEngineConfig
+from backend.app.models.backtest import (
+    BacktestDatasetMetadata,
+    BacktestStrategy,
+    BacktestRun,
+    BacktestTrade,
+    BacktestMetrics,
+    PredictionEvaluation,
+)
 
 __all__ = [
     "SystemAuditLog",
@@ -50,4 +58,10 @@ __all__ = [
     "GlobalDataSyncLog",
     "MarketBiasSnapshot",
     "BiasEngineConfig",
+    "BacktestDatasetMetadata",
+    "BacktestStrategy",
+    "BacktestRun",
+    "BacktestTrade",
+    "BacktestMetrics",
+    "PredictionEvaluation",
 ]

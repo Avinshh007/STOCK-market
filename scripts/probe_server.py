@@ -387,7 +387,7 @@ def probe():
         print(f"  -> Scenarios: Generated {len(bscen_dict)} conditional paths (BULLISH, BEARISH, NEUTRAL)")
 
         # 45. Phase 7 Dynamic Evaluation & Module 12 Verification in System Overview
-        print("[46/46] Testing POST /api/v1/bias/evaluate & verifying Module 12 in System Overview...")
+        print("[46/51] Testing POST /api/v1/bias/evaluate & verifying Module 12 in System Overview...")
         res_beval = requests.post("http://127.0.0.1:8000/api/v1/bias/evaluate", json={"symbol": "NIFTY 50"}, timeout=15)
         assert res_beval.status_code == 200
         beval_data = res_beval.json()
@@ -400,7 +400,91 @@ def probe():
         print(f"  -> Dynamic Evaluation: score={beval_data['combined_score']:+.1f}, verdict={beval_data['bias_classification']}")
         print(f"  -> Module 12 is OPERATIONAL: '{modules4[12]['status']}' ({modules4[12]['module_name']})")
 
-        print("\nAll 46 live probe checkpoints succeeded with 100% pass rate!")
+        # 46. Phase 8 Module 13 & 14 Status Telemetry
+        print("[47/51] Testing GET /api/v1/backtest/status...")
+        res_bk_status = requests.get("http://127.0.0.1:8000/api/v1/backtest/status", timeout=5)
+        assert res_bk_status.status_code == 200
+        bk_status_data = res_bk_status.json()
+        assert bk_status_data["module_13_status"] == "operational"
+        assert bk_status_data["module_14_status"] == "operational"
+        print(f"  -> Module 13 Status: {bk_status_data['module_13_status']}, Module 14 Status: {bk_status_data['module_14_status']}, Cost Model: {bk_status_data['active_cost_model']}")
+
+        # 47. Phase 8 Datasets & Strategies Catalog
+        print("[48/51] Testing GET /api/v1/backtest/datasets & /api/v1/backtest/strategies...")
+        res_datasets = requests.get("http://127.0.0.1:8000/api/v1/backtest/datasets", timeout=5)
+        assert res_datasets.status_code == 200
+        ds_list = res_datasets.json()
+        assert len(ds_list) >= 1
+        res_strats = requests.get("http://127.0.0.1:8000/api/v1/backtest/strategies", timeout=5)
+        assert res_strats.status_code == 200
+        strat_list = res_strats.json()
+        assert len(strat_list) >= 1
+        print(f"  -> Catalog: {len(ds_list)} validated datasets, {len(strat_list)} strategy templates")
+
+        # 48. Phase 8 Event-Driven Backtest Run & Indian Cost Model
+        print("[49/51] Testing POST /api/v1/backtest/run (Event-Driven Simulation)...")
+        bk_payload = {
+            "symbol": "NIFTY 50",
+            "timeframe": "15m",
+            "initial_capital": 100000.0,
+            "position_size_pct": 0.95,
+            "strategy_config": {
+                "strategy_name": "MultiFactor_Bias_Continuation",
+                "strategy_type": "BIAS_THRESHOLD",
+                "bias_entry_threshold": 25.0,
+                "bias_short_threshold": -25.0,
+                "require_mtf_confirmation": False,
+                "stop_loss_pct": 0.008,
+                "take_profit_pct": 0.016,
+            },
+            "cost_config": {
+                "brokerage_flat": 20.0,
+                "brokerage_pct": 0.0005,
+                "stt_rate": 0.00025,
+                "exchange_txn_rate": 0.0000297,
+                "gst_rate": 0.18,
+                "stamp_duty_rate": 0.00003,
+                "sebi_turnover_rate": 0.000001,
+                "slippage_bps": 2.0,
+                "spread_bps": 1.5,
+                "cost_model_label": "ESTIMATED_NSE_INTRADAY_v1",
+            },
+        }
+        res_run = requests.post("http://127.0.0.1:8000/api/v1/backtest/run?persist=true", json=bk_payload, timeout=15)
+        assert res_run.status_code == 200
+        run_data = res_run.json()
+        assert run_data["status"] == "COMPLETED"
+        assert run_data["data_provenance"] in ["SIMULATED", "REAL"]
+        run_id = run_data["run_id"]
+        metrics = run_data["metrics"]
+        print(f"  -> Backtest Run: {run_id} | Net PnL=₹{run_data['net_profit']:+,.2f} ({run_data['return_pct']:+.2f}%) | Trades={metrics['total_trades']}, WinRate={metrics['win_rate_pct']:.1f}%, ProfitFactor={metrics['profit_factor']:.2f}, Sharpe={metrics['sharpe_ratio']:.2f}")
+
+        # 49. Phase 8 Historical Prediction Evaluation Audit
+        print("[50/51] Testing POST /api/v1/backtest/evaluate-predictions (Multi-Horizon Audit)...")
+        res_eval = requests.post("http://127.0.0.1:8000/api/v1/backtest/evaluate-predictions?symbol=NIFTY%2050", timeout=15)
+        assert res_eval.status_code == 200
+        eval_data = res_eval.json()
+        assert len(eval_data["accuracy_by_horizon"]) >= 1
+        print(f"  -> Prediction Evaluation: Total evaluated={eval_data['total_evaluated']}, Directional Acc={eval_data['overall_directional_accuracy_pct']:.1f}%, Horizons={len(eval_data['accuracy_by_horizon'])}")
+
+        # 50. Phase 8 Walk-Forward Validation & Module 13/14 Verification in Overview
+        print("[51/51] Testing POST /api/v1/backtest/walk-forward & verifying Modules 13 & 14 in System Overview...")
+        res_wf = requests.post("http://127.0.0.1:8000/api/v1/backtest/walk-forward?num_windows=3", json=bk_payload, timeout=15)
+        assert res_wf.status_code == 200
+        wf_data = res_wf.json()
+        assert wf_data["total_windows"] == 3
+        assert wf_data["overfitting_verdict"] in ["ROBUST", "MODERATELY_DEGRADED", "SEVERELY_OVERFITTED"]
+
+        sys_res5 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
+        assert sys_res5.status_code == 200
+        modules5 = {m["module_number"]: m for m in sys_res5.json()["modules"]}
+        assert modules5[13]["status"] == "operational"
+        assert modules5[14]["status"] == "operational"
+        print(f"  -> Walk-Forward Validation: WFE={wf_data['walk_forward_efficiency_ratio']:.2f}, Verdict={wf_data['overfitting_verdict']}")
+        print(f"  -> Module 13 is OPERATIONAL: '{modules5[13]['status']}' ({modules5[13]['module_name']})")
+        print(f"  -> Module 14 is OPERATIONAL: '{modules5[14]['status']}' ({modules5[14]['module_name']})")
+
+        print("\nAll 51 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

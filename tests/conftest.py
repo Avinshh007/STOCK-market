@@ -18,6 +18,7 @@ from backend.app.services.historical_data_service import HistoricalDataService
 from backend.app.services.news.news_service import NewsService
 from backend.app.services.global_market.global_market_service import GlobalMarketService
 from backend.app.services.market_bias.bias_service import MarketBiasService
+from backend.app.services.backtest.backtest_service import BacktestService
 
 # Test SQLite in-memory database URL
 TEST_DATABASE_URL = "sqlite:///:memory:"
@@ -45,6 +46,7 @@ def setup_test_db():
     NewsService.seed_sample_news_if_empty(db)
     GlobalMarketService.seed_global_market_if_empty(db)
     MarketBiasService.seed_bias_if_empty(db)
+    BacktestService.seed_backtest_if_empty(db)
     db.close()
     yield
     Base.metadata.drop_all(bind=test_engine)
