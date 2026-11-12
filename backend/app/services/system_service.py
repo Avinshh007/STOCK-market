@@ -25,7 +25,7 @@ MODULE_CATALOG = [
     (13, "Strategy framework", "Trading", "Modular algorithmic trading strategy abstraction"),
     (14, "Backtesting", "Trading", "Event-driven historical simulation engine with slippage & fees"),
     (15, "Risk management", "Risk Gate", "Independent pre-trade gate: max loss, position sizing, exposure caps"),
-    (16, "Paper trading", "Execution", "Simulated order execution engine against live or test market feeds"),
+    (16, "Safety guardrails", "Risk Gate", "Real-time alerting, multi-factor opportunity notifications & emergency kill switch"),
     (17, "Order execution", "Execution", "Broker order placement gated by Risk Management"),
     (18, "Position and P&L tracking", "Portfolio", "Real-time MTM, unrealized and realized P&L monitor"),
     (19, "Trade journal", "Portfolio", "Comprehensive trade log with entry reasoning, charts, and tagging"),

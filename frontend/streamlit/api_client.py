@@ -1013,6 +1013,186 @@ class BackendAPIClient:
             pass
         return None
 
+    # -----------------------------------------------------------------
+    # Module 15: Real-Time Alerts & Opportunity Notifications
+    # -----------------------------------------------------------------
+
+    def get_alerts_status(self) -> Optional[Dict[str, Any]]:
+        """Queries real-time alerting engine status and metrics."""
+        try:
+            res = requests.get(f"{self.base_url}/alerts/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_alert_rules(self, category: Optional[str] = None, is_enabled: Optional[bool] = None) -> List[Dict[str, Any]]:
+        """Queries configurable alert rules."""
+        params = {}
+        if category:
+            params["category"] = category
+        if is_enabled is not None:
+            params["is_enabled"] = is_enabled
+        try:
+            res = requests.get(f"{self.base_url}/alerts/rules", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def get_latest_alerts(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """Queries latest active and acknowledged alert events."""
+        try:
+            res = requests.get(f"{self.base_url}/alerts/latest", params={"limit": limit}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def get_alert_history(self, symbol: Optional[str] = None, category: Optional[str] = None, state: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
+        """Queries historical alert events."""
+        params: Dict[str, Any] = {"limit": limit}
+        if symbol:
+            params["symbol"] = symbol
+        if category:
+            params["category"] = category
+        if state:
+            params["state"] = state
+        try:
+            res = requests.get(f"{self.base_url}/alerts/history", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def evaluate_alerts(self, symbol: str = "NIFTY 50", timeframe: str = "15m") -> Optional[Dict[str, Any]]:
+        """Triggers an on-demand scan of market conditions and dispatches alerts."""
+        try:
+            res = requests.post(f"{self.base_url}/alerts/evaluate", json={"symbol": symbol, "timeframe": timeframe}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def acknowledge_alert(self, alert_id: str, note: Optional[str] = None, operator: str = "OPERATOR") -> Optional[Dict[str, Any]]:
+        """Acknowledges an alert event."""
+        try:
+            res = requests.post(f"{self.base_url}/alerts/{alert_id}/acknowledge", json={"operator": operator, "note": note}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def snooze_alert(self, alert_id: str, duration_minutes: int = 30, reason: Optional[str] = None, operator: str = "OPERATOR") -> Optional[Dict[str, Any]]:
+        """Snoozes an alert event."""
+        try:
+            res = requests.post(f"{self.base_url}/alerts/{alert_id}/snooze", json={"duration_minutes": duration_minutes, "operator": operator, "reason": reason}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def resolve_alert(self, alert_id: str, target_state: str = "RESOLVED", reason: str = "", operator: str = "OPERATOR") -> Optional[Dict[str, Any]]:
+        """Resolves or invalidates an alert event."""
+        try:
+            res = requests.post(f"{self.base_url}/alerts/{alert_id}/resolve", json={"target_state": target_state, "reason": reason, "operator": operator}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    # -----------------------------------------------------------------
+    # Module 16: Independent Risk Management & Safety Guardrails
+    # -----------------------------------------------------------------
+
+    def get_risk_status(self) -> Optional[Dict[str, Any]]:
+        """Queries risk management module health and limits."""
+        try:
+            res = requests.get(f"{self.base_url}/risk/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_risk_profile(self) -> Optional[Dict[str, Any]]:
+        """Queries the active independent risk configuration profile."""
+        try:
+            res = requests.get(f"{self.base_url}/risk/profile", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def assess_hypothetical_proposal(self, payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Submits a hypothetical trade proposal to the 12-rule independent risk gate."""
+        try:
+            res = requests.post(f"{self.base_url}/risk/assess", json=payload, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_risk_limit_usage(self) -> Optional[Dict[str, Any]]:
+        """Queries daily risk utilization and consecutive loss tracking."""
+        try:
+            res = requests.get(f"{self.base_url}/risk/limits", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_risk_exposure(self) -> Optional[Dict[str, Any]]:
+        """Queries current simulated portfolio exposure."""
+        try:
+            res = requests.get(f"{self.base_url}/risk/exposure", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_safety_status(self) -> Optional[Dict[str, Any]]:
+        """Queries emergency kill switch and safety pause state."""
+        try:
+            res = requests.get(f"{self.base_url}/safety/status", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def trip_kill_switch(self, operator: str, reason: str) -> Optional[Dict[str, Any]]:
+        """Engages the emergency kill switch."""
+        try:
+            res = requests.post(f"{self.base_url}/safety/kill-switch", json={"operator": operator, "reason": reason}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def resume_kill_switch(self, operator: str, reason: str, acknowledgement: str) -> Optional[Dict[str, Any]]:
+        """Resumes operations from emergency kill switch after manual validation."""
+        try:
+            res = requests.post(f"{self.base_url}/safety/resume", json={"operator": operator, "reason": reason, "acknowledgement": acknowledgement}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()

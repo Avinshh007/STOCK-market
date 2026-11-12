@@ -34,6 +34,19 @@ from backend.app.models.backtest import (
     BacktestMetrics,
     PredictionEvaluation,
 )
+from backend.app.models.alerts import (
+    AlertRule,
+    AlertEvent,
+    AlertLifecycleLog,
+    NotificationDeliveryLog,
+)
+from backend.app.models.risk import (
+    RiskProfile,
+    RiskAssessment,
+    RiskLimitUsage,
+    SafetyControlState,
+    KillSwitchEvent,
+)
 
 __all__ = [
     "Base",
@@ -69,4 +82,13 @@ __all__ = [
     "BacktestTrade",
     "BacktestMetrics",
     "PredictionEvaluation",
+    "AlertRule",
+    "AlertEvent",
+    "AlertLifecycleLog",
+    "NotificationDeliveryLog",
+    "RiskProfile",
+    "RiskAssessment",
+    "RiskLimitUsage",
+    "SafetyControlState",
+    "KillSwitchEvent",
 ]

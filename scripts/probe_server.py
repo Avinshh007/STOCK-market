@@ -486,7 +486,99 @@ def probe():
         print(f"  -> Module 13 is OPERATIONAL: '{modules5[13]['status']}' ({modules5[13]['module_name']})")
         print(f"  -> Module 14 is OPERATIONAL: '{modules5[14]['status']}' ({modules5[14]['module_name']})")
 
-        print("\nAll 51 live probe checkpoints succeeded with 100% pass rate!")
+        # 51. Phase 9 Module 15 Alerts Engine Status & Rules
+        print("[52/57] Testing GET /api/v1/alerts/status & GET /api/v1/alerts/rules...")
+        res_alt_stat = requests.get("http://127.0.0.1:8000/api/v1/alerts/status", timeout=5)
+        assert res_alt_stat.status_code == 200
+        alt_stat = res_alt_stat.json()
+        assert alt_stat["module_15_status"] == "operational"
+
+        res_alt_rules = requests.get("http://127.0.0.1:8000/api/v1/alerts/rules", timeout=5)
+        assert res_alt_rules.status_code == 200
+        rules_list = res_alt_rules.json()
+        assert len(rules_list) >= 10
+        print(f"  -> Alerts Status: {alt_stat['module_15_status']} | Active Rules={len(rules_list)} | Rules Registered={alt_stat['total_rules_registered']}")
+
+        # 52. Phase 9 Condition Scan & Multi-Factor Opportunity Dispatch
+        print("[53/57] Testing POST /api/v1/alerts/evaluate (Simulated Multi-Factor Scan)...")
+        res_scan = requests.post("http://127.0.0.1:8000/api/v1/alerts/evaluate", json={"symbol": "NIFTY 50", "timeframe": "15m"}, timeout=10)
+        assert res_scan.status_code == 200
+        scan_data = res_scan.json()
+        assert "alerts" in scan_data
+        assert "data_provenance" in scan_data
+        print(f"  -> Alert Scan: Evaluated {scan_data['total_rules_evaluated']} rules | Dispatched={scan_data['new_alerts_count']} | Suppressed={scan_data['suppressed_cooldown_count']} | Feed={scan_data['feed_status']}")
+
+        # 53. Phase 9 Module 16 Risk Profile, Limits & Exposure
+        print("[54/57] Testing GET /api/v1/risk/status, GET /api/v1/risk/profile & GET /api/v1/risk/limits...")
+        res_rsk_stat = requests.get("http://127.0.0.1:8000/api/v1/risk/status", timeout=5)
+        assert res_rsk_stat.status_code == 200
+        assert res_rsk_stat.json()["module_16_status"] == "operational"
+
+        res_rsk_prof = requests.get("http://127.0.0.1:8000/api/v1/risk/profile", timeout=5)
+        assert res_rsk_prof.status_code == 200
+        prof_data = res_rsk_prof.json()
+        assert prof_data["profile_name"] == "DEFAULT_CONSERVATIVE"
+
+        res_rsk_lim = requests.get("http://127.0.0.1:8000/api/v1/risk/limits", timeout=5)
+        assert res_rsk_lim.status_code == 200
+        lim_data = res_rsk_lim.json()
+        print(f"  -> Risk Status: {res_rsk_stat.json()['module_16_status']} | Profile={prof_data['profile_name']} (Cap=₹{prof_data['simulated_capital']:,.0f}) | Rem. Loss Allowance=₹{lim_data['remaining_daily_loss_allowance']:,.2f}")
+
+        # 54. Phase 9 Independent Pre-Trade Risk Evaluation (12 Gates + Lot Sizing)
+        print("[55/57] Testing POST /api/v1/risk/assess (12-Gate Independent Pre-Trade Evaluation)...")
+        prop_payload = {
+            "symbol": "NIFTY 50",
+            "direction": "BUY",
+            "proposed_entry_price": 24500.0,
+            "stop_loss_price": 24450.0,
+            "target_price": 24650.0,
+            "capital_override": 2000000.0,
+            "context_notes": "Live Probe Test Confluence",
+        }
+        res_assess = requests.post("http://127.0.0.1:8000/api/v1/risk/assess", json=prop_payload, timeout=5)
+        assert res_assess.status_code == 200
+        assess_data = res_assess.json()
+        assert "gate_decision" in assess_data
+        assert assess_data["lot_size"] == 50
+        assert assess_data["calculated_quantity"] % 50 == 0
+        print(f"  -> Risk Gate Outcome: {assess_data['gate_decision']} | Lot Size={assess_data['lot_size']} | Sized Qty={assess_data['calculated_quantity']} | R:R={assess_data['reward_to_risk_ratio']:.2f} | Costs=₹{assess_data['estimated_costs']:.2f}")
+
+        # 55. Phase 9 Emergency Kill Switch Trip & Manual Resumption
+        print("[56/57] Testing Emergency Kill Switch Trip, Proposal Blockage, and Manual Resumption...")
+        res_trip = requests.post("http://127.0.0.1:8000/api/v1/safety/kill-switch", json={"operator": "ProbeServer", "reason": "Diagnostic Kill-Switch Test"}, timeout=5)
+        assert res_trip.status_code == 200
+        assert res_trip.json()["is_kill_switch_active"] is True
+
+        # Verify proposal blockage under kill switch
+        res_blocked = requests.post("http://127.0.0.1:8000/api/v1/risk/assess", json=prop_payload, timeout=5)
+        assert res_blocked.status_code == 200
+        assert res_blocked.json()["gate_decision"] == "BLOCKED_KILL_SWITCH"
+
+        # Manual resume with safety verification statement
+        res_resume = requests.post(
+            "http://127.0.0.1:8000/api/v1/safety/resume",
+            json={
+                "operator": "ProbeServer",
+                "reason": "Diagnostic Completed Nominally",
+                "acknowledgement": "Verified all test conditions nominal and authorized resumption.",
+            },
+            timeout=5,
+        )
+        assert res_resume.status_code == 200
+        assert res_resume.json()["is_kill_switch_active"] is False
+        print("  -> Kill Switch Lifecycle: Activated -> Blocked Proposal -> Manually Resumed with Audit Trail OK")
+
+        # 56. Verify Modules 15 & 16 in System Overview
+        print("[57/57] Verifying Modules 15 & 16 in System Overview...")
+        sys_res6 = requests.get("http://127.0.0.1:8000/api/v1/system/overview", timeout=5)
+        assert sys_res6.status_code == 200
+        modules6 = {m["module_number"]: m for m in sys_res6.json()["modules"]}
+        assert modules6[15]["status"] == "operational"
+        assert modules6[16]["status"] == "operational"
+        print(f"  -> Module 15 is OPERATIONAL: '{modules6[15]['status']}' ({modules6[15]['module_name']})")
+        print(f"  -> Module 16 is OPERATIONAL: '{modules6[16]['status']}' ({modules6[16]['module_name']})")
+
+        print("\nAll 57 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

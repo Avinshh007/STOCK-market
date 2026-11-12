@@ -17,6 +17,9 @@ from backend.app.api.v1.endpoints import (
     global_market,
     market_bias,
     backtest,
+    alerts,
+    risk,
+    safety,
 )
 
 api_router = APIRouter()
@@ -35,3 +38,6 @@ api_router.include_router(global_market.router)
 api_router.include_router(global_market.flows_router)
 api_router.include_router(market_bias.router)
 api_router.include_router(backtest.router)
+api_router.include_router(alerts.router)
+api_router.include_router(risk.router)
+api_router.include_router(safety.router)

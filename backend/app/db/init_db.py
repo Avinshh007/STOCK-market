@@ -18,6 +18,8 @@ from backend.app.services.news.news_service import NewsService
 from backend.app.services.global_market.global_market_service import GlobalMarketService
 from backend.app.services.market_bias.bias_service import MarketBiasService
 from backend.app.services.backtest.backtest_service import BacktestService
+from backend.app.services.alerts.alert_service import AlertService
+from backend.app.services.risk.risk_service import RiskService
 from backend.app.models.system import SystemAuditLog
 
 
@@ -135,6 +137,8 @@ def init_database() -> None:
         GlobalMarketService.seed_global_market_if_empty(db)
         MarketBiasService.seed_bias_if_empty(db)
         BacktestService.seed_backtest_if_empty(db)
+        AlertService.seed_alerts_if_empty(db)
+        RiskService.seed_risk_if_empty(db)
 
         # Log startup audit event
         audit = SystemAuditLog(
