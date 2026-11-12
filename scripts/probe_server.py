@@ -142,13 +142,15 @@ def probe():
         res_greeks = requests.get("http://127.0.0.1:8000/api/v1/options/greeks?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
         assert res_greeks.status_code == 200
         gk_data = res_greeks.json()
-        print(f"  -> Greeks computed across {len(gk_data['greeks'])} strikes. ATM Call Delta: {gk_data['greeks'][len(gk_data['greeks'])//2]['call_delta']}")
+        assert gk_data["exercise_style"] == "European (CE/PE)"
+        print(f"  -> Greeks computed across {len(gk_data['greeks'])} strikes. Style: {gk_data['exercise_style']}, Settlement: {gk_data['settlement_type']}")
 
         # 16. Put-Call Ratio
         print("[17/23] Testing GET /api/v1/options/pcr...")
-        res_pcr = requests.get("http://127.0.0.1:8000/api/v1/options/pcr?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
+        res_pcr = requests.get("http://127.0.0.1:8000/api/v1/options/pcr?underlying_key=NSE_INDEX|Nifty+50&oversold_threshold=1.25&overbought_threshold=0.75", timeout=5)
         assert res_pcr.status_code == 200
         pcr_data = res_pcr.json()
+        assert "HEURISTIC" in pcr_data["nature_of_signal"]
         print(f"  -> PCR(OI): {pcr_data['pcr_oi']}, PCR(Vol): {pcr_data['pcr_volume']}, Interpretation: '{pcr_data['interpretation']}'")
 
         # 17. Max Pain
@@ -156,7 +158,9 @@ def probe():
         res_pain = requests.get("http://127.0.0.1:8000/api/v1/options/max-pain?underlying_key=NSE_INDEX|Nifty+50", timeout=5)
         assert res_pain.status_code == 200
         pain_data = res_pain.json()
-        print(f"  -> Max Pain Strike: Rs.{pain_data['max_pain_strike']}, Min Writer Loss: Rs.{pain_data['min_total_payout']:,.0f}")
+        assert pain_data["calculation_type"] == "THEORETICAL_INTRINSIC_PAYOUT_MODEL"
+        assert "call_quantity_itm" in pain_data["payout_table"][0]
+        print(f"  -> Max Pain Strike: Rs.{pain_data['max_pain_strike']}, Model: {pain_data['calculation_type']}, Min Payout: Rs.{pain_data['min_total_payout']:,.0f}")
 
         # 18. Open Interest Analytics
         print("[19/23] Testing GET /api/v1/options/oi-analysis...")

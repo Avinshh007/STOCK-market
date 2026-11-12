@@ -36,8 +36,8 @@ def _validate_underlying(underlying_key: str) -> None:
         )
 
 
-def _parse_or_default_expiry(expiry_str: Optional[str]) -> datetime:
-    """Parses optional expiry string (YYYY-MM-DD) or returns nearest upcoming Thursday."""
+def _parse_or_default_expiry(expiry_str: Optional[str], db: Optional[Session] = None) -> datetime:
+    """Parses optional expiry string (YYYY-MM-DD) or returns nearest upcoming Tuesday expiry."""
     if expiry_str:
         try:
             parsed = datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
@@ -50,7 +50,7 @@ def _parse_or_default_expiry(expiry_str: Optional[str]) -> datetime:
                 return datetime(d.year, d.month, d.day, 10, 0, 0, tzinfo=timezone.utc)
             except ValueError:
                 raise ValidationError(f"Invalid expiry format '{expiry_str}'. Expected YYYY-MM-DD or ISO string.")
-    expiries = OptionsAnalyticsService.get_upcoming_expiries(count=1)
+    expiries = OptionsAnalyticsService.get_upcoming_expiries(count=1, db=db)
     return expiries[0]
 
 
@@ -77,11 +77,12 @@ def get_option_chain(
     db: Session = Depends(get_db),
 ) -> OptionChainResponse:
     _validate_underlying(underlying_key)
-    exp_dt = _parse_or_default_expiry(expiry)
+    exp_dt = _parse_or_default_expiry(expiry, db=db)
 
     chain_data = OptionsAnalyticsService.generate_synthetic_chain(
         underlying_key=underlying_key,
         expiry=exp_dt,
+        db=db,
     )
     # Persist snapshot for historical analytics & trend tracking
     OptionsAnalyticsService.persist_snapshot(db, chain_data)
@@ -103,11 +104,12 @@ def get_option_greeks(
     db: Session = Depends(get_db),
 ) -> GreeksTableResponse:
     _validate_underlying(underlying_key)
-    exp_dt = _parse_or_default_expiry(expiry)
+    exp_dt = _parse_or_default_expiry(expiry, db=db)
 
     chain_data = OptionsAnalyticsService.generate_synthetic_chain(
         underlying_key=underlying_key,
         expiry=exp_dt,
+        db=db,
     )
     _update_options_module_status(db, chain_data["underlying_symbol"])
 
@@ -138,6 +140,8 @@ def get_option_greeks(
         underlying_price=chain_data["underlying_price"],
         expiry=exp_dt,
         days_to_expiry=chain_data["days_to_expiry"],
+        exercise_style=chain_data.get("exercise_style", "European (CE/PE)"),
+        settlement_type=chain_data.get("settlement_type", "CASH_SETTLED"),
         is_simulated=True,
         greeks=greeks_list,
     )
@@ -153,22 +157,27 @@ def get_option_greeks(
 def get_pcr(
     underlying_key: str = Query("NSE_INDEX|Nifty 50", description="Underlying instrument key"),
     expiry: Optional[str] = Query(None, description="Expiry date (YYYY-MM-DD)"),
+    oversold_threshold: float = Query(1.30, ge=0.5, le=5.0, description="Heuristic threshold for oversold / bullish bias"),
+    overbought_threshold: float = Query(0.70, ge=0.1, le=2.0, description="Heuristic threshold for overbought / bearish bias"),
     db: Session = Depends(get_db),
 ) -> PCRResponse:
     _validate_underlying(underlying_key)
-    exp_dt = _parse_or_default_expiry(expiry)
+    exp_dt = _parse_or_default_expiry(expiry, db=db)
 
-    chain_data = OptionsAnalyticsService.generate_synthetic_chain(underlying_key=underlying_key, expiry=exp_dt)
+    chain_data = OptionsAnalyticsService.generate_synthetic_chain(
+        underlying_key=underlying_key,
+        expiry=exp_dt,
+        db=db,
+    )
     OptionsAnalyticsService.persist_snapshot(db, chain_data)
     _update_options_module_status(db, chain_data["underlying_symbol"])
 
     pcr_oi = chain_data["pcr_oi"]
-    if pcr_oi > 1.3:
-        interpretation = "Oversold / Bullish Reversal Bias"
-    elif pcr_oi < 0.7:
-        interpretation = "Overbought / Bearish Reversal Bias"
-    else:
-        interpretation = "Neutral / Rangebound"
+    interpretation = OptionsAnalyticsService.interpret_pcr(
+        pcr_oi,
+        oversold_threshold=oversold_threshold,
+        overbought_threshold=overbought_threshold,
+    )
 
     trend = OptionsAnalyticsService.get_historical_pcr_trend(db, underlying_key, limit=10)
 
@@ -183,6 +192,9 @@ def get_pcr(
         total_call_volume=chain_data["total_call_volume"],
         total_put_volume=chain_data["total_put_volume"],
         interpretation=interpretation,
+        oversold_threshold=oversold_threshold,
+        overbought_threshold=overbought_threshold,
+        nature_of_signal="HEURISTIC_SENTIMENT_INDICATOR (Not a directional prediction)",
         pcr_trend=trend,
         is_simulated=True,
     )
@@ -201,9 +213,13 @@ def get_max_pain(
     db: Session = Depends(get_db),
 ) -> MaxPainResponse:
     _validate_underlying(underlying_key)
-    exp_dt = _parse_or_default_expiry(expiry)
+    exp_dt = _parse_or_default_expiry(expiry, db=db)
 
-    chain_data = OptionsAnalyticsService.generate_synthetic_chain(underlying_key=underlying_key, expiry=exp_dt)
+    chain_data = OptionsAnalyticsService.generate_synthetic_chain(
+        underlying_key=underlying_key,
+        expiry=exp_dt,
+        db=db,
+    )
     _update_options_module_status(db, chain_data["underlying_symbol"])
 
     return MaxPainResponse(
@@ -214,6 +230,7 @@ def get_max_pain(
         max_pain_strike=chain_data["max_pain"],
         min_total_payout=chain_data["min_total_payout"],
         lot_size=chain_data["lot_size"],
+        calculation_type="THEORETICAL_INTRINSIC_PAYOUT_MODEL",
         payout_table=chain_data["payout_table"],
         is_simulated=True,
     )
@@ -232,9 +249,13 @@ def get_oi_analysis(
     db: Session = Depends(get_db),
 ) -> OIAnalysisResponse:
     _validate_underlying(underlying_key)
-    exp_dt = _parse_or_default_expiry(expiry)
+    exp_dt = _parse_or_default_expiry(expiry, db=db)
 
-    chain_data = OptionsAnalyticsService.generate_synthetic_chain(underlying_key=underlying_key, expiry=exp_dt)
+    chain_data = OptionsAnalyticsService.generate_synthetic_chain(
+        underlying_key=underlying_key,
+        expiry=exp_dt,
+        db=db,
+    )
     _update_options_module_status(db, chain_data["underlying_symbol"])
 
     oi_conc = OptionsAnalyticsService.calculate_oi_concentration(chain_data)
@@ -289,9 +310,13 @@ def get_iv_analysis(
     db: Session = Depends(get_db),
 ) -> IVAnalysisResponse:
     _validate_underlying(underlying_key)
-    exp_dt = _parse_or_default_expiry(expiry)
+    exp_dt = _parse_or_default_expiry(expiry, db=db)
 
-    chain_data = OptionsAnalyticsService.generate_synthetic_chain(underlying_key=underlying_key, expiry=exp_dt)
+    chain_data = OptionsAnalyticsService.generate_synthetic_chain(
+        underlying_key=underlying_key,
+        expiry=exp_dt,
+        db=db,
+    )
     _update_options_module_status(db, chain_data["underlying_symbol"])
 
     skew_curve = OptionsAnalyticsService.calculate_iv_skew(chain_data)
@@ -335,13 +360,17 @@ def get_expiry_analysis(
 ) -> ExpiryAnalysisResponse:
     _validate_underlying(underlying_key)
 
-    expiries = OptionsAnalyticsService.get_upcoming_expiries(count=3)
+    expiries = OptionsAnalyticsService.get_upcoming_expiries(count=3, db=db)
     overview_items = []
     symbol = SUPPORTED_UNDERLYINGS[underlying_key]["symbol"]
     spot = SUPPORTED_UNDERLYINGS[underlying_key]["spot_base"]
 
     for exp_dt in expiries:
-        c_data = OptionsAnalyticsService.generate_synthetic_chain(underlying_key=underlying_key, expiry=exp_dt)
+        c_data = OptionsAnalyticsService.generate_synthetic_chain(
+            underlying_key=underlying_key,
+            expiry=exp_dt,
+            db=db,
+        )
         atm_row = next((r for r in c_data["chain"] if r["is_atm"]), c_data["chain"][0])
         atm_iv = atm_row["call"]["iv"] or 15.0
 
@@ -363,6 +392,7 @@ def get_expiry_analysis(
         underlying_key=underlying_key,
         underlying_symbol=symbol,
         underlying_price=spot,
+        calendar_convention="NSE_TUESDAY_EXPIRY_WITH_HOLIDAY_ADJUSTMENT",
         expiries=overview_items,
         is_simulated=True,
     )

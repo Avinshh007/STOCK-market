@@ -11,14 +11,35 @@ from typing import Dict, Any, Optional, Tuple
 
 class OptionGreeksEngine:
     """
-    Quantitative Options Greeks & Implied Volatility engine.
-    Model Assumptions & Limitations:
-    - European-style exercise (Black-Scholes-Merton framework).
-    - Log-normal asset price distribution with constant risk-free rate and volatility.
-    - Continuous dividend yield.
-    - Theta is reported per calendar day (1/365 of annual theta).
-    - Vega is reported per 1% (0.01) change in implied volatility.
-    - Rho is reported per 1% (0.01) change in risk-free interest rate.
+    Quantitative Options Greeks & Implied Volatility Engine.
+
+    Exchange Contract Specifications & Exercise Style:
+    - Both NSE Index Options (e.g. NIFTY, BANKNIFTY) and NSE Single Stock Options
+      (e.g. RELIANCE, TCS) trade as European-style options ('CE' and 'PE') under
+      current National Stock Exchange of India (NSE) regulations.
+    - Settlement Convention:
+      * Index derivatives are cash-settled against the closing index computation.
+      * Individual stock derivatives are subject to mandatory PHYSICAL SETTLEMENT
+        upon expiration for in-the-money (ITM) positions, requiring full delivery
+        or receipt of the underlying equity shares.
+
+    Black-Scholes-Merton (BSM) Model Assumptions & Limitations:
+    1. European-style exercise: Evaluates theoretical value strictly at maturity T.
+       (Because current NSE equity derivatives are European-style, the BSM analytical
+       formulation applies consistently across both indices and single stocks).
+    2. Asset price dynamics: Underlying follows geometric Brownian motion with
+       constant drift and lognormal returns distribution.
+    3. Constant parameters: Risk-free rate (r) and volatility (sigma) are assumed
+       constant over the option lifecycle.
+    4. Market friction: Ignores physical delivery margins, securities transaction tax
+       (STT), borrow fees, and execution slippage.
+
+    Standard Greek Units:
+    - Delta (Δ): Currency sensitivity (₹ change in option price per ₹1.00 move in spot).
+    - Gamma (Γ): Delta rate of change (change in Delta per ₹1.00 move in spot).
+    - Theta (Θ): Time decay reported PER CALENDAR DAY (1/365 of annualized theta).
+    - Vega (V): Volatility sensitivity PER 1% (0.01) CHANGE in annualized IV.
+    - Rho (ρ): Interest rate sensitivity PER 1% (0.01) CHANGE in risk-free rate.
     """
 
     @staticmethod

@@ -28,10 +28,11 @@ if not api_client.check_connection():
     st.error("🚨 Backend service is offline. Please start FastAPI.")
     st.stop()
 
-# MANDATORY SIMULATION BANNER
+# MANDATORY SIMULATION BANNER & CONTRACT NOTICE
+settlement_type = chain_data.get("settlement_type", "CASH_SETTLED") if 'chain_data' in locals() and chain_data else "CASH_SETTLED"
 st.markdown(
     """
-    <div style="background-color: #3b2e04; border: 2px solid #ffc107; color: #ffeb85; padding: 12px 18px; border-radius: 6px; margin-bottom: 22px; font-weight: bold; font-size: 1.05em; display: flex; align-items: center; justify-content: space-between;">
+    <div style="background-color: #3b2e04; border: 2px solid #ffc107; color: #ffeb85; padding: 12px 18px; border-radius: 6px; margin-bottom: 12px; font-weight: bold; font-size: 1.05em; display: flex; align-items: center; justify-content: space-between;">
         <span>⚠️ SIMULATED OPTIONS DATA — NOT REAL MARKET DATA</span>
         <span style="font-size: 0.8em; font-weight: normal; background-color: #664d03; padding: 4px 10px; border-radius: 4px;">TESTING & DERIVATIVE SIMULATION</span>
     </div>
@@ -97,6 +98,28 @@ days_to_exp = chain_data.get("days_to_expiry", 0.0)
 call_wall = chain_data.get("call_wall_strike", 0.0)
 put_wall = chain_data.get("put_wall_strike", 0.0)
 lot_size = chain_data.get("lot_size", 25)
+exercise_style = chain_data.get("exercise_style", "European (CE/PE)")
+settlement_type = chain_data.get("settlement_type", "CASH_SETTLED")
+
+# Contract Specification & Settlement Notice
+if settlement_type == "PHYSICAL_DELIVERY":
+    settlement_badge = '<span style="background-color: #5c2509; color: #ffb74d; padding: 2px 8px; border-radius: 4px; font-size: 0.8em; margin-left: 8px;">PHYSICAL SETTLEMENT ON EXPIRY</span>'
+else:
+    settlement_badge = '<span style="background-color: #0d3c61; color: #81d4fa; padding: 2px 8px; border-radius: 4px; font-size: 0.8em; margin-left: 8px;">CASH SETTLED</span>'
+
+st.markdown(
+    f"""
+    <div style="background-color: #1a1e29; border: 1px solid #2d3748; padding: 8px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 0.85em; display: flex; align-items: center; justify-content: space-between;">
+        <div>
+            <b>Contract Specs:</b> Lot Size: <code>{lot_size}</code> | Style: <code>{exercise_style}</code> {settlement_badge}
+        </div>
+        <div style="color: #a0aec0;">
+            📅 Calendar: <b>NSE Tuesday Expiry</b> (holiday-shifted to preceding trading day)
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 pcr_interp = pcr_data.get("interpretation", "Neutral") if pcr_data else "Neutral"
 pcr_color = "#28a745" if "Bullish" in pcr_interp else ("#dc3545" if "Bearish" in pcr_interp else "#ffc107")
@@ -263,25 +286,27 @@ with tab_oi:
 
     # Buildup Breakdown Cards
     if oi_data and "buildup_summary" in oi_data:
-        st.subheader("Derivative Buildup Classification")
+        st.subheader("Derivative Buildup Classification (Neutral Heuristic)")
+        st.caption("Classifies strikes by joint price & Open Interest direction. Buildup patterns are heuristic indicators of positioning, not guaranteed directional signals.")
         bs = oi_data["buildup_summary"]
         b1, b2, b3, b4 = st.columns(4)
         with b1:
-            st.metric("Long Buildup (Bullish)", f"{bs.get('LONG_BUILDUP', 0)} contracts", delta="Price ↑ OI ↑")
+            st.metric("Long Buildup", f"{bs.get('LONG_BUILDUP', 0)} strikes", delta="Price ↑ & OI ↑")
         with b2:
-            st.metric("Short Buildup (Bearish)", f"{bs.get('SHORT_BUILDUP', 0)} contracts", delta="Price ↓ OI ↑", delta_color="inverse")
+            st.metric("Short Buildup", f"{bs.get('SHORT_BUILDUP', 0)} strikes", delta="Price ↓ & OI ↑", delta_color="inverse")
         with b3:
-            st.metric("Short Covering (Short Squeeze)", f"{bs.get('SHORT_COVERING', 0)} contracts", delta="Price ↑ OI ↓")
+            st.metric("Short Covering", f"{bs.get('SHORT_COVERING', 0)} strikes", delta="Price ↑ & OI ↓")
         with b4:
-            st.metric("Long Unwinding (Profit Booking)", f"{bs.get('LONG_UNWINDING', 0)} contracts", delta="Price ↓ OI ↓", delta_color="inverse")
+            st.metric("Long Unwinding", f"{bs.get('LONG_UNWINDING', 0)} strikes", delta="Price ↓ & OI ↓", delta_color="inverse")
 
 # --- 3. Max Pain Settlement ---
 with tab_pain:
     st.subheader("Max Pain Theory & Settlement Loss Distribution")
     st.info(
-        """
-        **Max Pain Concept**: Option writers (institutional sellers) generate maximum financial retention when the underlying 
-        settles at the strike that minimizes total intrinsic payout on expiration day.
+        f"""
+        **Theoretical Intrinsic Payout Model**: Max Pain calculates aggregate intrinsic cash payout across hypothetical 
+        settlement strikes based on open interest ($Q = \\text{{OI}} \\times {lot_size}$). 
+        It is a theoretical positioning model indicating where aggregate option intrinsic value is minimized, **not a guaranteed price target or market forecast**.
         """
     )
 

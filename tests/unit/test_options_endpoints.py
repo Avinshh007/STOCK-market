@@ -128,6 +128,40 @@ def test_options_simulation_lifecycle(client: TestClient):
     assert stop_res.json()["is_simulating"] is False
 
 
+def test_options_greeks_exercise_style_and_settlement(client: TestClient):
+    """Verify European exercise style and settlement type in Greeks endpoint."""
+    res_nifty = client.get("/api/v1/options/greeks?underlying_key=NSE_INDEX|Nifty+50")
+    assert res_nifty.status_code == 200
+    data_nifty = res_nifty.json()
+    assert data_nifty["exercise_style"] == "European (CE/PE)"
+    assert data_nifty["settlement_type"] == "CASH_SETTLED"
+
+    res_rel = client.get("/api/v1/options/greeks?underlying_key=NSE_EQ|INE002A01018")
+    assert res_rel.status_code == 200
+    data_rel = res_rel.json()
+    assert data_rel["exercise_style"] == "European (CE/PE)"
+    assert data_rel["settlement_type"] == "PHYSICAL_DELIVERY"
+
+
+def test_pcr_configurable_thresholds_endpoint(client: TestClient):
+    """Verify configurable PCR thresholds and heuristic labels."""
+    res = client.get("/api/v1/options/pcr?underlying_key=NSE_INDEX|Nifty+50&oversold_threshold=1.25&overbought_threshold=0.75")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["oversold_threshold"] == 1.25
+    assert data["overbought_threshold"] == 0.75
+    assert "HEURISTIC" in data["nature_of_signal"]
+
+
+def test_expiry_analysis_tuesday_convention(client: TestClient):
+    """Verify NSE Tuesday calendar convention in expiry analysis."""
+    res = client.get("/api/v1/options/expiry-analysis?underlying_key=NSE_INDEX|Nifty+50")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["calendar_convention"] == "NSE_TUESDAY_EXPIRY_WITH_HOLIDAY_ADJUSTMENT"
+    assert len(data["expiries"]) >= 3
+
+
 def test_options_updates_module_status(client: TestClient):
     """Verify options queries set Module 6 status to operational."""
     client.get("/api/v1/options/chain?underlying_key=NSE_INDEX|Nifty+50")

@@ -1,5 +1,7 @@
 """
 Pydantic schemas for Options Analytics, Greeks, Open Interest, and Max Pain.
+Features configurable contract specifications, heuristic sentiment labels,
+and theoretical intrinsic settlement models.
 """
 
 from typing import Dict, List, Optional, Any
@@ -14,13 +16,15 @@ class OptionStrikeItemSchema(BaseModel):
     option_type: str  # 'CE' or 'PE'
     instrument_key: str
     ltp: float
-    open_interest: int
+    open_interest: int  # Number of contracts
+    underlying_quantity: int  # OI * lot_size
     change_oi: int
     volume: int
     iv: Optional[float] = None
     bid_price: Optional[float] = None
     ask_price: Optional[float] = None
     buildup: str = "NEUTRAL"
+    buildup_description: str = "Neutral: Minimal price or OI change"
     moneyness: str = "OTM"  # 'ITM', 'ATM', 'OTM'
     strike_distance: float
     strike_distance_pct: float
@@ -54,17 +58,23 @@ class OptionChainResponse(BaseModel):
     expiry: datetime
     days_to_expiry: float
     lot_size: int
+    tick_size: float = 0.05
+    freeze_quantity: Optional[int] = None
+    strike_step: float = 50.0
+    settlement_type: str = "CASH_SETTLED"  # 'CASH_SETTLED' or 'PHYSICAL_DELIVERY'
+    spec_source: str = "CONFIGURABLE_SYNTHETIC"  # or 'OFFICIAL_INSTRUMENT_MASTER'
     timestamp: datetime
     is_simulated: bool = True
     label: str = Field(
         "SIMULATED TEST DATA - NOT REAL MARKET PRICES",
         examples=["SIMULATED TEST DATA - NOT REAL MARKET PRICES"],
     )
+    spread_model: str = "SYNTHETIC_MODEL_SPREAD (Not indicative of actual market liquidity)"
 
     atm_strike: float
     max_pain: float
-    pcr_oi: float
-    pcr_volume: float
+    pcr_oi: Optional[float] = None
+    pcr_volume: Optional[float] = None
     total_call_oi: int
     total_put_oi: int
     total_call_volume: int
@@ -84,6 +94,8 @@ class GreeksTableResponse(BaseModel):
     underlying_price: float
     expiry: datetime
     days_to_expiry: float
+    exercise_style: str = "European (CE/PE)"
+    settlement_type: str = "CASH_SETTLED"
     is_simulated: bool = True
     label: str = "SIMULATED TEST DATA - NOT REAL MARKET PRICES"
 
@@ -91,27 +103,34 @@ class GreeksTableResponse(BaseModel):
 
 
 class PCRResponse(BaseModel):
-    """Put-Call Ratio analytics response."""
+    """Put-Call Ratio analytics response with configurable heuristics."""
 
     underlying_key: str
     underlying_symbol: str
     expiry: datetime
-    pcr_oi: float
-    pcr_volume: float
+    pcr_oi: Optional[float] = None
+    pcr_volume: Optional[float] = None
     total_call_oi: int
     total_put_oi: int
     total_call_volume: int
     total_put_volume: int
-    interpretation: str  # E.g. 'Oversold / Bullish Reversal Signal'
+    interpretation: str  # Heuristic classification
+    oversold_threshold: float = 1.30
+    overbought_threshold: float = 0.70
+    nature_of_signal: str = "HEURISTIC_SENTIMENT_INDICATOR (Not a directional prediction)"
     pcr_trend: List[Dict[str, Any]] = []
     is_simulated: bool = True
     label: str = "SIMULATED TEST DATA - NOT REAL MARKET PRICES"
 
 
 class MaxPainPayoutItem(BaseModel):
-    """Payout projection for a single strike candidate."""
+    """Payout projection for a single candidate settlement strike."""
 
     strike: float
+    call_contracts_itm: int = 0
+    put_contracts_itm: int = 0
+    call_quantity_itm: int = 0
+    put_quantity_itm: int = 0
     call_loss: float
     put_loss: float
     total_loss: float
@@ -127,8 +146,10 @@ class MaxPainResponse(BaseModel):
     max_pain_strike: float
     min_total_payout: float
     lot_size: int
+    calculation_type: str = "THEORETICAL_INTRINSIC_PAYOUT_MODEL"
     methodology: str = (
-        "Max Pain represents the strike where option writers (sellers) face minimum aggregate financial loss upon expiry."
+        "Max Pain is a theoretical mathematical model calculating total writer intrinsic loss "
+        "across hypothetical expiration prices. It is NOT a guaranteed price target or market forecast."
     )
     payout_table: List[MaxPainPayoutItem]
     is_simulated: bool = True
@@ -136,7 +157,7 @@ class MaxPainResponse(BaseModel):
 
 
 class OIAnalysisResponse(BaseModel):
-    """Open Interest distribution, concentration, and buildup analysis."""
+    """Open Interest distribution, concentration, and neutral buildup analysis."""
 
     underlying_key: str
     underlying_symbol: str
@@ -152,7 +173,7 @@ class OIAnalysisResponse(BaseModel):
     oi_concentration_top3_pct: float
 
     strikes_oi: List[Dict[str, Any]]
-    buildup_summary: Dict[str, int]  # Count of strikes in each buildup category
+    buildup_summary: Dict[str, int]
 
 
 class IVSkewItem(BaseModel):
@@ -187,7 +208,7 @@ class ExpiryOverviewItem(BaseModel):
     days_to_expiry: float
     total_call_oi: int
     total_put_oi: int
-    pcr_oi: float
+    pcr_oi: Optional[float] = None
     max_pain: float
     atm_iv: float
 
@@ -198,6 +219,7 @@ class ExpiryAnalysisResponse(BaseModel):
     underlying_key: str
     underlying_symbol: str
     underlying_price: float
+    calendar_convention: str = "NSE_TUESDAY_EXPIRY_WITH_HOLIDAY_ADJUSTMENT"
     expiries: List[ExpiryOverviewItem]
     is_simulated: bool = True
     label: str = "SIMULATED TEST DATA - NOT REAL MARKET PRICES"

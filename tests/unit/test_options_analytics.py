@@ -26,15 +26,28 @@ def test_atm_strike_calculation():
 def test_buildup_classification_rules():
     """Verify transparent derivative buildup classification matrix."""
     # 1. Long Buildup: Price Up, OI Up
-    assert OptionsAnalyticsService._classify_buildup(price_change=+10.0, oi_change=+500) == "LONG_BUILDUP"
+    code, desc = OptionsAnalyticsService._classify_buildup(price_change=+10.0, oi_change=+500)
+    assert code == "LONG_BUILDUP"
+    assert "Price Up & OI Up" in desc
+
     # 2. Short Buildup: Price Down, OI Up
-    assert OptionsAnalyticsService._classify_buildup(price_change=-10.0, oi_change=+500) == "SHORT_BUILDUP"
+    code, desc = OptionsAnalyticsService._classify_buildup(price_change=-10.0, oi_change=+500)
+    assert code == "SHORT_BUILDUP"
+    assert "Price Down & OI Up" in desc
+
     # 3. Short Covering: Price Up, OI Down
-    assert OptionsAnalyticsService._classify_buildup(price_change=+10.0, oi_change=-500) == "SHORT_COVERING"
+    code, desc = OptionsAnalyticsService._classify_buildup(price_change=+10.0, oi_change=-500)
+    assert code == "SHORT_COVERING"
+    assert "Price Up & OI Down" in desc
+
     # 4. Long Unwinding: Price Down, OI Down
-    assert OptionsAnalyticsService._classify_buildup(price_change=-10.0, oi_change=-500) == "LONG_UNWINDING"
+    code, desc = OptionsAnalyticsService._classify_buildup(price_change=-10.0, oi_change=-500)
+    assert code == "LONG_UNWINDING"
+    assert "Price Down & OI Down" in desc
+
     # 5. Neutral
-    assert OptionsAnalyticsService._classify_buildup(price_change=0.0, oi_change=0) == "NEUTRAL"
+    code, desc = OptionsAnalyticsService._classify_buildup(price_change=0.0, oi_change=0)
+    assert code == "NEUTRAL"
 
 
 def test_max_pain_known_distribution():
@@ -147,3 +160,156 @@ def test_snapshot_persistence_in_db(db_session: Session):
     # Verify duplicate insertion idempotency
     snapshot_id_dup = OptionsAnalyticsService.persist_snapshot(db_session, chain_data)
     assert snapshot_id_dup == snapshot_id
+
+
+def test_max_pain_multiple_lot_sizes_and_quantities():
+    """Validates that Max Pain payout scales linearly with lot size and computes contract vs quantity."""
+    strikes = [100.0, 105.0, 110.0]
+    calls = [
+        {"strike": 100.0, "open_interest": 1000},
+        {"strike": 105.0, "open_interest": 500},
+        {"strike": 110.0, "open_interest": 100},
+    ]
+    puts = [
+        {"strike": 100.0, "open_interest": 100},
+        {"strike": 105.0, "open_interest": 500},
+        {"strike": 110.0, "open_interest": 1000},
+    ]
+
+    # Lot size 1
+    pain_1, min_loss_1, table_1 = OptionsAnalyticsService.calculate_max_pain(
+        strikes=strikes, calls=calls, puts=puts, lot_size=1
+    )
+    # Lot size 25
+    pain_25, min_loss_25, table_25 = OptionsAnalyticsService.calculate_max_pain(
+        strikes=strikes, calls=calls, puts=puts, lot_size=25
+    )
+    # Lot size 250
+    pain_250, min_loss_250, table_250 = OptionsAnalyticsService.calculate_max_pain(
+        strikes=strikes, calls=calls, puts=puts, lot_size=250
+    )
+
+    assert pain_1 == pain_25 == pain_250 == 105.0
+    assert min_loss_25 == min_loss_1 * 25
+    assert min_loss_250 == min_loss_1 * 250
+
+    # Verify contracts vs underlying quantity fields in payout table
+    item_at_105 = next(item for item in table_25 if item["strike"] == 105.0)
+    assert item_at_105["call_contracts_itm"] == 1000  # Strike 100 CE is ITM
+    assert item_at_105["call_quantity_itm"] == 1000 * 25
+    assert item_at_105["put_contracts_itm"] == 1000   # Strike 110 PE is ITM
+    assert item_at_105["put_quantity_itm"] == 1000 * 25
+
+
+def test_max_pain_tie_breaking_closest_to_spot():
+    """
+    When two candidate strikes result in identical aggregate loss,
+    the engine selects the strike closest to the current spot price.
+    """
+    # Symmetric setup: strikes 100 and 110 will have equal total loss
+    strikes = [90.0, 100.0, 110.0, 120.0]
+    calls = [
+        {"strike": 90.0, "open_interest": 100},
+        {"strike": 100.0, "open_interest": 0},
+        {"strike": 110.0, "open_interest": 0},
+        {"strike": 120.0, "open_interest": 0},
+    ]
+    puts = [
+        {"strike": 90.0, "open_interest": 0},
+        {"strike": 100.0, "open_interest": 0},
+        {"strike": 110.0, "open_interest": 0},
+        {"strike": 120.0, "open_interest": 100},
+    ]
+
+    # If spot is 108.0 (closer to 110 than to 100), tie-breaking must choose 110.0
+    pain_strike_110, _, _ = OptionsAnalyticsService.calculate_max_pain(
+        strikes=strikes, calls=calls, puts=puts, spot_price=108.0, lot_size=1
+    )
+    assert pain_strike_110 == 110.0
+
+    # If spot is 102.0 (closer to 100 than to 110), tie-breaking must choose 100.0
+    pain_strike_100, _, _ = OptionsAnalyticsService.calculate_max_pain(
+        strikes=strikes, calls=calls, puts=puts, spot_price=102.0, lot_size=1
+    )
+    assert pain_strike_100 == 100.0
+
+
+def test_max_pain_with_missing_strikes():
+    """Validates Max Pain computation handles non-contiguous/missing strikes cleanly."""
+    strikes = [100.0, 120.0, 150.0]  # Missing 110, 130, 140
+    calls = [
+        {"strike": 100.0, "open_interest": 500},
+        {"strike": 120.0, "open_interest": 200},
+        {"strike": 150.0, "open_interest": 50},
+    ]
+    puts = [
+        {"strike": 100.0, "open_interest": 50},
+        {"strike": 120.0, "open_interest": 300},
+        {"strike": 150.0, "open_interest": 800},
+    ]
+
+    pain_strike, min_loss, table = OptionsAnalyticsService.calculate_max_pain(
+        strikes=strikes, calls=calls, puts=puts, lot_size=50
+    )
+    assert pain_strike in strikes
+    assert min_loss > 0
+    assert len(table) == 3
+
+
+def test_neutral_buildup_descriptions():
+    """Validates neutral, objective buildup description strings."""
+    assert "Price Up & OI Up" in OptionsAnalyticsService.get_buildup_description("LONG_BUILDUP")
+    assert "Price Down & OI Up" in OptionsAnalyticsService.get_buildup_description("SHORT_BUILDUP")
+    assert "Price Up & OI Down" in OptionsAnalyticsService.get_buildup_description("SHORT_COVERING")
+    assert "Price Down & OI Down" in OptionsAnalyticsService.get_buildup_description("LONG_UNWINDING")
+    assert "Negligible" in OptionsAnalyticsService.get_buildup_description("NEUTRAL")
+
+
+def test_safe_pcr_zero_division():
+    """
+    Confirms safe handling of zero Call OI or zero Call Volume without ZeroDivisionError.
+    """
+    # 0 Call OI -> None
+    pcr_oi_none = OptionsAnalyticsService.calculate_pcr(call_metric=0, put_metric=1000)
+    assert pcr_oi_none is None
+
+    # Normal PCR
+    pcr_valid = OptionsAnalyticsService.calculate_pcr(call_metric=1000, put_metric=1200)
+    assert pcr_valid == 1.20
+
+
+def test_configurable_pcr_interpretation():
+    """Validates configurable thresholds and heuristic labeling for PCR."""
+    # Default thresholds (oversold=1.30, overbought=0.70)
+    assert "Oversold" in OptionsAnalyticsService.interpret_pcr(1.45)
+    assert "Overbought" in OptionsAnalyticsService.interpret_pcr(0.55)
+    assert "Neutral" in OptionsAnalyticsService.interpret_pcr(1.00)
+    assert "Insufficient" in OptionsAnalyticsService.interpret_pcr(None)
+
+    # Custom thresholds (oversold=1.15, overbought=0.85)
+    assert "Oversold" in OptionsAnalyticsService.interpret_pcr(1.20, oversold_threshold=1.15, overbought_threshold=0.85)
+    assert "Neutral" in OptionsAnalyticsService.interpret_pcr(1.10, oversold_threshold=1.15, overbought_threshold=0.85)
+    assert "Overbought" in OptionsAnalyticsService.interpret_pcr(0.80, oversold_threshold=1.15, overbought_threshold=0.85)
+
+
+def test_contract_spec_resolution():
+    """Validates configurable contract specs and resolution for indices and equities."""
+    # NIFTY Index
+    nifty_spec = OptionsAnalyticsService.resolve_contract_spec("NSE_INDEX|Nifty 50")
+    assert nifty_spec["lot_size"] == 25
+    assert nifty_spec["settlement_type"] == "CASH_SETTLED"
+    assert nifty_spec["strike_step"] == 50.0
+
+    # RELIANCE Equity
+    reliance_spec = OptionsAnalyticsService.resolve_contract_spec("NSE_EQ|INE002A01018")
+    assert reliance_spec["lot_size"] == 250
+    assert reliance_spec["settlement_type"] == "PHYSICAL_DELIVERY"
+    assert reliance_spec["strike_step"] == 20.0
+
+    # Custom caller override
+    custom_spec = OptionsAnalyticsService.resolve_contract_spec(
+        "NSE_INDEX|Nifty 50", custom_spec={"lot_size": 75}
+    )
+    assert custom_spec["lot_size"] == 75
+    assert custom_spec["spec_source"] == "CUSTOM_OVERRIDE"
+

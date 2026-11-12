@@ -207,7 +207,7 @@ Run the comprehensive pytest suite:
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-All 105 unit and integration tests validate:
+All 126 unit and integration tests validate:
 - Configuration parsing and CORS policy
 - SQLite engine initialization and table seeding
 - Health, DB ping, and detailed latency metrics
@@ -234,12 +234,14 @@ All 105 unit and integration tests validate:
 - Put-Call Parity exact mathematical validation
 - Option Greeks (Delta bounds, Gamma symmetry, calendar-day Theta, 1% Vega, 1% Rho)
 - Edge-case handling (expired T=0, zero volatility, deep ITM/OTM)
-- Numerical Implied Volatility (IV) inversion solver accuracy & arbitrage bounds
-- ATM strike detection and moneyness classification (ITM, ATM, OTM)
-- Put-Call Ratio (PCR OI and Volume ratios) and sentiment interpretation
-- Max Pain minimum aggregate writer loss arithmetic
-- Open Interest distribution, concentration %, Call Wall, Put Wall, and Buildup
-- Implied Volatility skew/smile curves and historical IV percentile
+- Numerical Implied Volatility (IV) solver accuracy & arbitrage bounds
+- Modular NSE Tuesday Expiry Calendar Provider with holiday shifting to previous trading days
+- Year-boundary expiry transitions (Dec 2026 -> Jan 2027) and Instrument Master fallback
+- European-style exercise mechanism (CE/PE) and physical delivery documentation for stock options
+- Configurable contract specifications (lot size, tick size, freeze quantity, strike step)
+- Heuristic Put-Call Ratio with configurable thresholds and safe division-by-zero handling
+- Max Pain theoretical intrinsic payout calculation with contract count vs underlying quantity ($Q = \text{OI} \times \text{lot\_size}$) and tie-breaking closest to spot
+- Neutral derivative buildup classifications (Price/OI joint direction)
 - SQLite persistence of OptionChainSnapshot, OptionOIHistory, OptionGreek
 - All Options Analytics REST endpoints (/api/v1/options/*)
 
