@@ -39,7 +39,8 @@ with top_c1:
 with top_c2:
     st.success(f"**Module 14:** {m14_status.upper()} (Validation & Predict)")
 with top_c3:
-    st.info("🏷️ **Provenance:** SIMULATED TEST DATA")
+    active_cost_model = status_data.get("active_cost_model", "ESTIMATED_NSE_v2") if status_data else "ESTIMATED_NSE_v2"
+    st.info(f"🏷️ **Cost Model:** `{active_cost_model}`")
 with top_c4:
     st.caption("🔒 **Execution Model:** Bar t+1 Open Fills | Indian Regulatory Costs | Zero Lookahead Bias")
 

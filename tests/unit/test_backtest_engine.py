@@ -409,6 +409,7 @@ def test_backtest_rest_endpoints(client: TestClient):
     assert res.status_code == 200
     assert res.json()["module_13_status"] == "operational"
     assert res.json()["module_14_status"] == "operational"
+    assert res.json()["active_cost_model"] == "ESTIMATED_NSE_v2"
 
     # 2. Datasets
     res = client.get("/api/v1/backtest/datasets")

@@ -181,6 +181,7 @@ class BacktestRunSummarySchema(BaseModel):
     execution_time_seconds: float
     data_provenance: str
     is_simulated: bool
+    cost_model_version: str = "ESTIMATED_NSE_v2"
     market_segment: str = "NSE_EQUITY_INTRADAY"
     created_at: datetime
 

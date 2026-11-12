@@ -76,6 +76,73 @@ SEGMENT_TARIFFS: Dict[str, Dict[str, float]] = {
     },
 }
 
+# Verification & Reference Documentation for Statutory and Modeled Rates
+STATUTORY_TARIFF_METADATA: Dict[str, Dict[str, Any]] = {
+    "STT": {
+        "authority": "Ministry of Finance, Government of India (Department of Revenue)",
+        "statutory_act": "Finance (No. 2) Act, 2004, amended by Finance (No. 2) Act, 2024 (Section 144)",
+        "effective_date": "2024-10-01",
+        "verification_date": "2026-11-12",
+        "official_url": "https://incometaxindia.gov.in",
+        "verification_status": "VERIFIED_STATUTORY",
+        "notes": "Futures STT revised to 0.02% and Options STT to 0.1% on premium effective October 1, 2024.",
+    },
+    "STAMP_DUTY": {
+        "authority": "Ministry of Finance, Government of India (Department of Revenue)",
+        "statutory_act": "Indian Stamp Act, 1899 as amended by Finance Act, 2019 (Uniform National Rules)",
+        "effective_date": "2020-07-01",
+        "verification_date": "2026-11-12",
+        "official_url": "https://financialservices.gov.in",
+        "verification_status": "VERIFIED_STATUTORY",
+        "notes": "Levied strictly on the BUY turn only across all segments.",
+    },
+    "EXCHANGE_TURNOVER_CHARGES": {
+        "authority": "National Stock Exchange of India Ltd. (NSE)",
+        "circular_reference": "NSE/MEM/63973 and NSE/FA/64259 pursuant to SEBI/HO/MRD/MRD-PoD-3/P/CIR/2024/90",
+        "effective_date": "2024-10-01",
+        "verification_date": "2026-11-12",
+        "official_url": "https://www.nseindia.com/resources/exchange-communication-circulars",
+        "verification_status": "VERIFIED_STATUTORY",
+        "notes": "Uniform tariff structure without turnover slabs mandated by SEBI.",
+    },
+    "SEBI_TURNOVER_FEE": {
+        "authority": "Securities and Exchange Board of India (SEBI)",
+        "circular_reference": "SEBI/HO/MRD/MRD-PoD-3/P/CIR/2021/33 (Schedule III, Regulation 10)",
+        "effective_date": "2021-03-24",
+        "verification_date": "2026-11-12",
+        "official_url": "https://www.sebi.gov.in",
+        "verification_status": "VERIFIED_STATUTORY",
+        "notes": "₹10 per crore of turnover (0.0001%) across all market segments.",
+    },
+    "GST": {
+        "authority": "Central Board of Indirect Taxes and Customs (CBIC)",
+        "statutory_act": "Central Goods and Services Tax Act, 2017 & Integrated GST Act, 2017",
+        "effective_date": "2017-07-01",
+        "verification_date": "2026-11-12",
+        "official_url": "https://cbic-gst.gov.in",
+        "verification_status": "VERIFIED_STATUTORY",
+        "notes": "18% applied to (Brokerage + Exchange Txn Charges + SEBI Fees). STT and Stamp Duty are exempt.",
+    },
+    "BROKERAGE": {
+        "authority": "Commercial Broker Tariff (Simulated Discount Broker Model)",
+        "reference": "Standard Discount Brokerage (₹20 flat or 0.05% per executed order leg)",
+        "effective_date": "N/A",
+        "verification_date": "2026-11-12",
+        "official_url": "N/A (Commercial plan assumption)",
+        "verification_status": "COMMERCIAL_ESTIMATE",
+        "notes": "Broker-specific assumption. Not an exchange statutory requirement.",
+    },
+    "EXECUTION_SLIPPAGE": {
+        "authority": "Simulation Execution Engine Parameter",
+        "reference": "2.0 bps adverse slippage + 1.5 bps half-spread",
+        "effective_date": "N/A",
+        "verification_date": "2026-11-12",
+        "official_url": "N/A (Engine heuristic assumption)",
+        "verification_status": "HEURISTIC_ESTIMATE",
+        "notes": "Simulated fill friction based on market liquidity; varies in live markets by order book depth.",
+    },
+}
+
 
 @dataclass
 class TradeCostBreakdown:

@@ -407,6 +407,7 @@ def probe():
         bk_status_data = res_bk_status.json()
         assert bk_status_data["module_13_status"] == "operational"
         assert bk_status_data["module_14_status"] == "operational"
+        assert bk_status_data["active_cost_model"] == "ESTIMATED_NSE_v2"
         print(f"  -> Module 13 Status: {bk_status_data['module_13_status']}, Module 14 Status: {bk_status_data['module_14_status']}, Cost Model: {bk_status_data['active_cost_model']}")
 
         # 47. Phase 8 Datasets & Strategies Catalog

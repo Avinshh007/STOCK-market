@@ -153,7 +153,7 @@ class BacktestService:
             total_available_datasets=total_ds,
             total_backtest_runs=total_runs,
             total_predictions_evaluated=total_evals,
-            active_cost_model="ESTIMATED_NSE_INTRADAY_v1",
+            active_cost_model="ESTIMATED_NSE_v2",
             timestamp=datetime.now(timezone.utc),
         )
 
