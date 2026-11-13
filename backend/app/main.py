@@ -27,6 +27,15 @@ async def lifespan(app: FastAPI):
     init_database()
     app_logger.info("Database and subsystem registries initialized successfully.")
 
+    # Paper trading startup recovery (preserves valid states and lapses orders past session hours)
+    try:
+        from backend.app.core.database import SessionLocal
+        from backend.app.services.paper_trading.execution_engine import SimulatedExecutionEngine
+        with SessionLocal() as db:
+            SimulatedExecutionEngine.recover_on_startup(db)
+    except Exception as exc:
+        app_logger.warning("Paper trading startup recovery encountered an issue: {}", exc)
+
     # Start background alert scheduler
     try:
         from backend.app.services.alerts.alert_scheduler_service import alert_scheduler

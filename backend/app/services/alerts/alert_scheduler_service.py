@@ -943,6 +943,13 @@ class AlertSchedulerService:
 
         start_time = time.perf_counter()
         started_at = datetime.now(timezone.utc)
+
+        # Check NSE trading calendar
+        from backend.app.services.calendar_service import CalendarService
+        if not CalendarService.is_trading_day() and not force:
+            lock.release()
+            return {"status": "SKIPPED_HOLIDAY", "message": "Market is closed today (Weekend or NSE Holiday)."}
+
         session_created = False
         db = external_db
         if db is None:
@@ -958,9 +965,16 @@ class AlertSchedulerService:
             from backend.app.services.paper_trading.position_service import SimulatedPositionService
             from backend.app.services.paper_trading.execution_engine import SimulatedExecutionEngine
             from backend.app.services.paper_trading.analytics_service import PaperTradingAnalyticsService
+            from backend.app.services.risk.risk_service import RiskService
 
+            # Deterministic EOD Processing Sequence:
+            # 1. Square off all active open positions
             closed_count = SimulatedPositionService.execute_eod_square_off(db)
+            # 2. Expire all resting / unfilled open orders and release risk reservations
             expired_orders = SimulatedExecutionEngine.expire_open_orders(db)
+            # 3. Reset daily risk usage counters for new session preparation
+            RiskService.reset_daily_usage(db)
+            # 4. Generate and persist EOD portfolio snapshot
             snap = PaperTradingAnalyticsService.get_portfolio_snapshot(db)
 
             duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)

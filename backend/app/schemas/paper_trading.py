@@ -248,6 +248,10 @@ class SimulatedPositionResponse(BaseModel):
     unrealized_pnl: float
     realized_pnl: float
     total_costs: float
+    safety_status: str = "NORMAL"
+    mtm_status: str = "VALID"
+    last_valid_market_price: Optional[float] = None
+    last_valid_price_timestamp: Optional[datetime] = None
     status: str
     entry_order_id: Optional[str]
     exit_order_id: Optional[str]

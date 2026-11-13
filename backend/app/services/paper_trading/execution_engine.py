@@ -14,10 +14,11 @@ All actions explicitly enforce is_simulated=True and SIMULATED provenance.
 import json
 import uuid
 import math
+from zoneinfo import ZoneInfo
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Tuple, Any, Set
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, update
 
 from backend.app.core.logging import app_logger
 from backend.app.core.exceptions import BadRequestError, ResourceNotFoundError
@@ -25,6 +26,7 @@ from backend.app.models.paper_trading import (
     SimulatedOrder,
     SimulatedOrderEvent,
     SimulatedFill,
+    SimulatedPosition,
     StrategySignal,
 )
 from backend.app.models.instrument import Instrument
@@ -270,9 +272,16 @@ class SimulatedExecutionEngine:
         # If MARKET order, execute fill immediately against simulated feed price
         if payload.order_type == "MARKET":
             if freeze_qty and freeze_qty > 0 and payload.quantity > freeze_qty and payload.allow_freeze_split:
-                rem_qty = payload.quantity
+                total_qty = payload.quantity
+                slice_total = (total_qty + freeze_qty - 1) // freeze_qty
+                rem_qty = total_qty
+                slice_idx = 1
+                base_slip = payload.slippage_bps_override or cls.DEFAULT_SLIPPAGE_BPS
+
                 while rem_qty > 0:
                     slice_sz = min(rem_qty, freeze_qty)
+                    # Sequential liquidity impact: slippage scales with cumulative depth
+                    slice_slip = base_slip * (1.0 + 0.5 * (slice_idx - 1))
                     cls._execute_fill(
                         db=db,
                         order=order,
@@ -280,9 +289,21 @@ class SimulatedExecutionEngine:
                         timestamp=now,
                         fill_qty=slice_sz,
                         spread_bps=payload.spread_bps_override,
-                        slippage_bps=payload.slippage_bps_override,
+                        slippage_bps=slice_slip,
                     )
                     rem_qty -= slice_sz
+                    cls._log_event(
+                        db, order_uid, "SLICE_FILL",
+                        {
+                            "slice_index": slice_idx,
+                            "slice_total": slice_total,
+                            "slice_quantity": slice_sz,
+                            "remaining_quantity": rem_qty,
+                            "slippage_bps": slice_slip,
+                        }
+                    )
+                    slice_idx += 1
+                db.commit()
             else:
                 cls._execute_fill(
                     db=db,
@@ -374,19 +395,60 @@ class SimulatedExecutionEngine:
             if should_fill:
                 unfilled_q = order.quantity - order.filled_quantity
                 if unfilled_q > 0:
-                    cls._execute_fill(db, order, bench_price, now, fill_qty=unfilled_q)
-                    filled_count += 1
+                    meta = PositionSizer.resolve_instrument_metadata(order.symbol, db=db)
+                    freeze_qty = meta.get("freeze_quantity")
+                    if freeze_qty and freeze_qty > 0 and unfilled_q > freeze_qty:
+                        rem_qty = unfilled_q
+                        slice_idx = 1
+                        base_slip = cls.DEFAULT_SLIPPAGE_BPS
+                        while rem_qty > 0:
+                            sz = min(rem_qty, freeze_qty)
+                            slice_slip = base_slip * (1.0 + 0.5 * (slice_idx - 1))
+                            cls._execute_fill(db, order, bench_price, now, fill_qty=sz, slippage_bps=slice_slip)
+                            rem_qty -= sz
+                            cls._log_event(
+                                db, order.order_id, "SLICE_FILL",
+                                {
+                                    "slice_index": slice_idx,
+                                    "slice_quantity": sz,
+                                    "remaining_quantity": rem_qty,
+                                    "slippage_bps": slice_slip,
+                                }
+                            )
+                            slice_idx += 1
+                        db.commit()
+                        filled_count += 1
+                    else:
+                        cls._execute_fill(db, order, bench_price, now, fill_qty=unfilled_q)
+                        filled_count += 1
 
         return filled_count
 
     @classmethod
     def cancel_order(cls, db: Session, order_id: str, reason: str = "User requested cancellation") -> SimulatedOrderResponse:
-        """Cancels an open, pending, or partially filled order and releases pro-rata risk reservations."""
+        """Cancels an open, pending, or partially filled order and releases pro-rata risk reservations atomically at database level."""
+        now = datetime.now(timezone.utc)
+        # Atomic database conditional status update prevents concurrent double-cancellation across processes
+        stmt = (
+            update(SimulatedOrder)
+            .where(
+                SimulatedOrder.order_id == order_id,
+                SimulatedOrder.status.in_(["OPEN", "PENDING", "CREATED", "PARTIALLY_FILLED"]),
+            )
+            .values(
+                status="CANCELLED",
+                cancelled_at=now,
+                updated_at=now,
+            )
+        )
+        res = db.execute(stmt)
+        if res.rowcount == 0:
+            order_cur = db.query(SimulatedOrder).filter(SimulatedOrder.order_id == order_id).first()
+            if not order_cur:
+                raise ResourceNotFoundError(f"Order '{order_id}' not found.")
+            raise BadRequestError(f"Cannot cancel order '{order_id}' with status '{order_cur.status}'. Duplicate cancellation prevented.")
+
         order = db.query(SimulatedOrder).filter(SimulatedOrder.order_id == order_id).first()
-        if not order:
-            raise ResourceNotFoundError(f"Order '{order_id}' not found.")
-        if order.status not in ["OPEN", "PENDING", "CREATED", "PARTIALLY_FILLED"]:
-            raise BadRequestError(f"Cannot cancel order '{order_id}' with status '{order.status}'.")
 
         # Pro-rata release of risk reservation for unfilled quantity
         if order.risk_reservation_amount > 0 and order.quantity > 0:
@@ -401,7 +463,7 @@ class SimulatedExecutionEngine:
                 )
                 order.risk_reservation_amount = round(order.risk_reservation_amount - release_exp, 2)
 
-        cls._transition_order_status(db, order, "CANCELLED", reason=reason)
+        cls._log_event(db, order.order_id, "CANCELLED", {"reason": reason, "unfilled_quantity": order.quantity - order.filled_quantity})
         db.commit()
         db.refresh(order)
         return cls._to_order_response(order)
@@ -420,6 +482,23 @@ class SimulatedExecutionEngine:
         count = 0
         now = datetime.now(timezone.utc)
         for order in expirable:
+            # Atomic conditional status update per order
+            stmt = (
+                update(SimulatedOrder)
+                .where(
+                    SimulatedOrder.order_id == order.order_id,
+                    SimulatedOrder.status.in_(["OPEN", "PENDING", "CREATED", "PARTIALLY_FILLED"]),
+                )
+                .values(
+                    status="EXPIRED",
+                    expired_at=now,
+                    updated_at=now,
+                )
+            )
+            res = db.execute(stmt)
+            if res.rowcount == 0:
+                continue
+
             if order.risk_reservation_amount > 0 and order.quantity > 0:
                 unfilled_ratio = (order.quantity - order.filled_quantity) / order.quantity
                 release_exp = round(order.risk_reservation_amount * unfilled_ratio, 2)
@@ -432,12 +511,70 @@ class SimulatedExecutionEngine:
                     )
                     order.risk_reservation_amount = round(order.risk_reservation_amount - release_exp, 2)
 
-            cls._transition_order_status(db, order, "EXPIRED", reason="Market session close / session order expiry")
-            order.expired_at = now
+            cls._log_event(db, order.order_id, "EXPIRED", {"reason": "Market session close / session order expiry"})
             count += 1
 
         db.commit()
         app_logger.info("Expired {} unfilled/partially filled simulated orders at session close.", count)
+        return count
+
+    @classmethod
+    def recover_on_startup(cls, db: Session) -> Dict[str, Any]:
+        """
+        Preserves valid state transitions across application restarts.
+        Recovers active orders and open positions; lapses expired orders if restart occurs outside market session.
+        """
+        now = datetime.now(timezone.utc)
+        is_trading = CalendarService.is_trading_day()
+        kolkata_now = datetime.now(ZoneInfo("Asia/Kolkata"))
+        is_past_eod = kolkata_now.hour > 15 or (kolkata_now.hour == 15 and kolkata_now.minute >= 20)
+
+        recovered_orders = 0
+        expired_orders = 0
+
+        active_orders = (
+            db.query(SimulatedOrder)
+            .filter(SimulatedOrder.status.in_(["OPEN", "PENDING", "CREATED", "PARTIALLY_FILLED"]))
+            .all()
+        )
+
+        for order in active_orders:
+            if not is_trading or is_past_eod:
+                # Expire past session close
+                cls._transition_order_status(db, order, "EXPIRED", reason="Startup recovery: lapsed outside session hours")
+                order.expired_at = now
+                if order.risk_reservation_amount > 0 and order.quantity > 0:
+                    unfilled_ratio = (order.quantity - order.filled_quantity) / order.quantity
+                    release_exp = round(order.risk_reservation_amount * unfilled_ratio, 2)
+                    if release_exp > 0:
+                        RiskService.record_trade_outcome(
+                            db=db,
+                            pnl=0.0,
+                            exposure_released=release_exp,
+                            release_position=(order.filled_quantity == 0),
+                        )
+                        order.risk_reservation_amount = round(order.risk_reservation_amount - release_exp, 2)
+                expired_orders += 1
+            else:
+                cls._log_event(db, order.order_id, "STARTUP_RECOVERY", {"preserved_status": order.status})
+                recovered_orders += 1
+
+        # Recover open positions
+        open_positions = db.query(SimulatedPosition).filter(SimulatedPosition.status == "OPEN").all()
+        for pos in open_positions:
+            pos.safety_status = "NORMAL"
+            pos.mtm_status = "VALID"
+
+        db.commit()
+        app_logger.info(
+            "Paper trading startup recovery completed: {} active orders preserved, {} orders lapsed, {} open positions recovered.",
+            recovered_orders, expired_orders, len(open_positions)
+        )
+        return {
+            "orders_preserved": recovered_orders,
+            "orders_expired": expired_orders,
+            "positions_recovered": len(open_positions),
+        }
         return count
 
     @classmethod

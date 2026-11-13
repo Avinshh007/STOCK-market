@@ -116,6 +116,18 @@ def _upgrade_sqlite_schema() -> None:
                     conn.execute(text("ALTER TABLE simulated_orders ADD COLUMN expired_at DATETIME"))
                 conn.commit()
 
+            if "simulated_positions" in inspector.get_table_names():
+                pos_cols = {c["name"] for c in inspector.get_columns("simulated_positions")}
+                if "safety_status" not in pos_cols:
+                    conn.execute(text("ALTER TABLE simulated_positions ADD COLUMN safety_status VARCHAR(30) DEFAULT 'NORMAL' NOT NULL"))
+                if "mtm_status" not in pos_cols:
+                    conn.execute(text("ALTER TABLE simulated_positions ADD COLUMN mtm_status VARCHAR(30) DEFAULT 'VALID' NOT NULL"))
+                if "last_valid_market_price" not in pos_cols:
+                    conn.execute(text("ALTER TABLE simulated_positions ADD COLUMN last_valid_market_price FLOAT"))
+                if "last_valid_price_timestamp" not in pos_cols:
+                    conn.execute(text("ALTER TABLE simulated_positions ADD COLUMN last_valid_price_timestamp DATETIME"))
+                conn.commit()
+
             if "instruments" in inspector.get_table_names():
                 inst_cols = {c["name"] for c in inspector.get_columns("instruments")}
                 if "freeze_quantity" in inst_cols:

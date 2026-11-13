@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, update
+from sqlalchemy import desc, update, func
 
 KOLKATA_TZ = ZoneInfo("Asia/Kolkata")
 
@@ -145,7 +145,7 @@ class RiskService:
         exposure_released: Optional[float] = None,
         release_position: bool = True,
     ) -> RiskLimitUsage:
-        """Records simulated trade outcome, updates consecutive loss tracking and lockouts, and releases position reservations."""
+        """Records simulated trade outcome, updates consecutive loss tracking and lockouts, and releases position reservations atomically at database engine level."""
         with cls._risk_lock:
             usage = cls.get_or_create_daily_usage(db, session_date=session_date)
             profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
@@ -153,37 +153,52 @@ class RiskService:
                 cls.seed_risk_if_empty(db)
                 profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
 
-            usage.simulated_realized_pnl += pnl
-            usage.total_trades_count += 1
-
-            if release_position and usage.current_open_positions_count > 0:
-                usage.current_open_positions_count -= 1
+            now_utc = datetime.now(timezone.utc)
+            update_vals: Dict[str, Any] = {
+                "simulated_realized_pnl": RiskLimitUsage.simulated_realized_pnl + pnl,
+                "total_trades_count": RiskLimitUsage.total_trades_count + 1,
+                "updated_at": now_utc,
+            }
+            if release_position:
+                update_vals["current_open_positions_count"] = func.max(0, RiskLimitUsage.current_open_positions_count - 1)
 
             if exposure_released is not None and exposure_released > 0:
-                usage.current_total_exposure = max(0.0, usage.current_total_exposure - exposure_released)
+                update_vals["current_total_exposure"] = func.max(0.0, RiskLimitUsage.current_total_exposure - exposure_released)
 
             if pnl < 0:
-                usage.losing_trades_count += 1
-                usage.consecutive_losses += 1
-                if usage.consecutive_losses >= profile.max_consecutive_losses:
-                    usage.is_lockout_active = True
-                    usage.lockout_until = datetime.now(timezone.utc) + timedelta(minutes=profile.loss_cooldown_minutes)
-                    app_logger.warning(
-                        "Consecutive loss safety lockout engaged! ({} losses, cooldown: {}m)",
-                        usage.consecutive_losses, profile.loss_cooldown_minutes
-                    )
+                update_vals["losing_trades_count"] = RiskLimitUsage.losing_trades_count + 1
+                update_vals["consecutive_losses"] = RiskLimitUsage.consecutive_losses + 1
             else:
-                usage.consecutive_losses = 0
+                update_vals["consecutive_losses"] = 0
+
+            stmt = (
+                update(RiskLimitUsage)
+                .where(RiskLimitUsage.id == usage.id)
+                .values(**update_vals)
+            )
+            db.execute(stmt)
+            db.commit()
+            db.refresh(usage)
+
+            # Evaluate lockout and daily loss thresholds on fresh database state
+            if pnl < 0 and usage.consecutive_losses >= profile.max_consecutive_losses:
+                usage.is_lockout_active = True
+                usage.lockout_until = now_utc + timedelta(minutes=profile.loss_cooldown_minutes)
+                app_logger.warning(
+                    "Consecutive loss safety lockout engaged! ({} losses, cooldown: {}m)",
+                    usage.consecutive_losses, profile.loss_cooldown_minutes
+                )
+                db.commit()
+                db.refresh(usage)
 
             max_loss = profile.simulated_capital * (profile.max_daily_loss_pct / 100.0)
             accum_loss = abs(min(0.0, usage.simulated_realized_pnl + usage.simulated_unrealized_pnl))
-            if accum_loss >= max_loss:
+            if accum_loss >= max_loss and not usage.is_loss_limit_reached:
                 usage.is_loss_limit_reached = True
                 app_logger.warning("Daily loss budget exhausted! Accumulated loss: ₹{:.2f}", accum_loss)
+                db.commit()
+                db.refresh(usage)
 
-            usage.updated_at = datetime.now(timezone.utc)
-            db.commit()
-            db.refresh(usage)
             return usage
 
     @classmethod
@@ -404,20 +419,28 @@ class RiskService:
 
     @classmethod
     def reset_daily_usage(cls, db: Session, session_date: Optional[str] = None) -> RiskLimitUsageResponse:
-        """Resets daily usage counters for new session initialization or maintenance."""
+        """Resets daily usage counters for new session initialization or maintenance atomically."""
         with cls._risk_lock:
             usage = cls.get_or_create_daily_usage(db, session_date=session_date)
-            usage.current_open_positions_count = 0
-            usage.current_total_exposure = 0.0
-            usage.simulated_realized_pnl = 0.0
-            usage.simulated_unrealized_pnl = 0.0
-            usage.total_trades_count = 0
-            usage.losing_trades_count = 0
-            usage.consecutive_losses = 0
-            usage.is_loss_limit_reached = False
-            usage.is_lockout_active = False
-            usage.lockout_until = None
-            usage.updated_at = datetime.now(timezone.utc)
+            now_utc = datetime.now(timezone.utc)
+            stmt = (
+                update(RiskLimitUsage)
+                .where(RiskLimitUsage.id == usage.id)
+                .values(
+                    current_open_positions_count=0,
+                    current_total_exposure=0.0,
+                    simulated_realized_pnl=0.0,
+                    simulated_unrealized_pnl=0.0,
+                    total_trades_count=0,
+                    losing_trades_count=0,
+                    consecutive_losses=0,
+                    is_loss_limit_reached=False,
+                    is_lockout_active=False,
+                    lockout_until=None,
+                    updated_at=now_utc,
+                )
+            )
+            db.execute(stmt)
             db.commit()
             db.refresh(usage)
             return cls.get_limits_usage(db)

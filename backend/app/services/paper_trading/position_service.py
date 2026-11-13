@@ -10,10 +10,11 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Dict, Any, Tuple
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, func, or_
+from sqlalchemy import desc, func, or_, update
 
 from backend.app.core.logging import app_logger
 from backend.app.core.exceptions import ResourceNotFoundError, BadRequestError
+from backend.app.models.alerts import AlertEvent
 from backend.app.models.paper_trading import (
     SimulatedPosition,
     SimulatedOrder,
@@ -144,7 +145,7 @@ class SimulatedPositionService:
             symbol=order.symbol,
             market_segment=order.market_segment,
             direction=pos_direction,
-            quantity=order.quantity,
+            quantity=fill.quantity,
             lot_size=order.lot_size,
             average_entry_price=fill.fill_price,
             current_market_price=fill.fill_price,
@@ -158,6 +159,10 @@ class SimulatedPositionService:
             unrealized_pnl=0.0,
             realized_pnl=0.0,
             total_costs=fill.transaction_costs,
+            safety_status="NORMAL",
+            mtm_status="VALID",
+            last_valid_market_price=fill.fill_price,
+            last_valid_price_timestamp=now,
             status="OPEN",
             entry_order_id=order.order_id,
             exit_order_id=None,
@@ -211,11 +216,31 @@ class SimulatedPositionService:
             freshness_eval = DataFreshnessService.evaluate_freshness(freshness_cat, candle_time)
             is_simulated = getattr(last_candle, "is_simulated", False)
             if not is_simulated and freshness_eval.status == "STALE":
+                pos.safety_status = "STALE_DATA_SUSPENDED"
+                pos.mtm_status = "STALE"
+                if pos.last_valid_market_price is None:
+                    pos.last_valid_market_price = pos.current_market_price
+                    pos.last_valid_price_timestamp = pos.updated_at
+                pos.updated_at = now
+
+                # Emit high-priority operational safety alert
+                cls._dispatch_safety_alert_if_needed(
+                    db=db,
+                    pos=pos,
+                    age_seconds=freshness_eval.age_seconds,
+                    max_seconds=freshness_eval.max_allowed_seconds,
+                )
                 app_logger.warning(
                     "Market data for '{}' is STALE (age {:.1f}s > {}s). Automated exit evaluation suspended (STALE_DATA_SUSPENDED).",
                     pos.symbol, freshness_eval.age_seconds, freshness_eval.max_allowed_seconds
                 )
                 continue
+
+            # Fresh, validated data returns
+            if pos.safety_status == "STALE_DATA_SUSPENDED":
+                app_logger.info("Market data for '{}' restored fresh. Resuming automated exits.", pos.symbol)
+            pos.safety_status = "NORMAL"
+            pos.mtm_status = "VALID"
 
             current_price = float(last_candle.close)
             candle_open = float(last_candle.open)
@@ -223,6 +248,8 @@ class SimulatedPositionService:
             candle_low = float(last_candle.low)
 
             pos.current_market_price = current_price
+            pos.last_valid_market_price = current_price
+            pos.last_valid_price_timestamp = candle_time
             pos.updated_at = now
 
             # Track Highs / Lows
@@ -507,16 +534,39 @@ class SimulatedPositionService:
         else:
             duration = 0.0
 
-        # Update Position to CLOSED
+        now_utc = timestamp or datetime.now(timezone.utc)
+        # Atomic database conditional update to prevent concurrent double-closure
+        stmt = (
+            update(SimulatedPosition)
+            .where(
+                SimulatedPosition.position_id == position.position_id,
+                SimulatedPosition.status == "OPEN",
+            )
+            .values(
+                status="CLOSED",
+                exit_time=now_utc,
+                exit_reason=exit_reason,
+                exit_order_id=exit_order_id,
+                realized_pnl=net_pnl,
+                unrealized_pnl=0.0,
+                total_costs=total_costs,
+                current_market_price=exit_price,
+                updated_at=now_utc,
+            )
+        )
+        res = db.execute(stmt)
+        if res.rowcount == 0:
+            raise BadRequestError(f"Position '{position.position_id}' is already {position.status}. Double closure prevented.")
+
         position.status = "CLOSED"
-        position.exit_time = timestamp
+        position.exit_time = now_utc
         position.exit_reason = exit_reason
         position.exit_order_id = exit_order_id
         position.realized_pnl = net_pnl
         position.unrealized_pnl = 0.0
         position.total_costs = total_costs
         position.current_market_price = exit_price
-        position.updated_at = timestamp
+        position.updated_at = now_utc
 
         # Create Historical Trade Record
         trade_uid = f"strd_{uuid.uuid4().hex[:12]}"
@@ -627,6 +677,10 @@ class SimulatedPositionService:
             unrealized_pnl=pos.unrealized_pnl,
             realized_pnl=pos.realized_pnl,
             total_costs=pos.total_costs,
+            safety_status=pos.safety_status or "NORMAL",
+            mtm_status=pos.mtm_status or "VALID",
+            last_valid_market_price=pos.last_valid_market_price,
+            last_valid_price_timestamp=pos.last_valid_price_timestamp,
             status=pos.status,
             entry_order_id=pos.entry_order_id,
             exit_order_id=pos.exit_order_id,
@@ -635,6 +689,41 @@ class SimulatedPositionService:
             exit_time=pos.exit_time,
             is_simulated=pos.is_simulated,
         )
+
+    @classmethod
+    def _dispatch_safety_alert_if_needed(cls, db: Session, pos: SimulatedPosition, age_seconds: float, max_seconds: float) -> None:
+        """Emits a high-priority operational alert when automated position exit evaluation is suspended due to stale feeds."""
+        now = datetime.now(timezone.utc)
+        fp = f"DATA_SAFETY_SUSPEND_{pos.position_id}_{now.strftime('%Y%m%d%H%M')}"
+        existing = db.query(AlertEvent).filter(AlertEvent.fingerprint == fp).first()
+        if existing:
+            return
+
+        alert_uid = f"alrt_{uuid.uuid4().hex[:12]}"
+        evt = AlertEvent(
+            alert_id=alert_uid,
+            rule_id=None,
+            fingerprint=fp,
+            symbol=pos.symbol,
+            category="DATA_SAFETY",
+            trigger_type="FEED_STALE_POSITION_SUSPENDED",
+            direction="NEUTRAL",
+            severity="HIGH",
+            state="CONFIRMED_ALERT",
+            trigger_description=f"Market data for '{pos.symbol}' is STALE (age {age_seconds:.1f}s > {max_seconds}s). Automated exit monitoring for position '{pos.position_id}' suspended.",
+            reference_price=pos.last_valid_market_price or pos.current_market_price,
+            market_timestamp=pos.last_valid_price_timestamp or now,
+            detection_timestamp=now,
+            indicator_values_json=json.dumps({"age_seconds": round(age_seconds, 1), "max_allowed_seconds": max_seconds}),
+            supporting_evidence_json=json.dumps([f"Position: {pos.position_id}", f"Symbol: {pos.symbol}", "Automated SL/TP/Trailing suspended"]),
+            confidence_label="HIGH_CONVICTION",
+            data_provenance="SIMULATED",
+            is_simulated=True,
+            expires_at=now + timedelta(hours=2),
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(evt)
 
     @classmethod
     def _to_trade_response(cls, trade: SimulatedTrade) -> SimulatedTradeResponse:

@@ -110,17 +110,13 @@ class PositionSizer:
                         .first()
                     )
                     if deriv and deriv.lot_size and deriv.lot_size > 0:
-                        freeze_qty = deriv.freeze_quantity
-                        if freeze_qty is None:
-                            sym_u = (deriv.underlying_symbol or deriv.tradingsymbol or "").upper()
-                            freeze_qty = 1800 if "NIFTY" in sym_u and "BANK" not in sym_u else (900 if "BANK" in sym_u else None)
                         return {
                             "found": True,
                             "tradingsymbol": deriv.tradingsymbol,
                             "instrument_key": deriv.instrument_key,
                             "lot_size": deriv.lot_size,
                             "tick_size": deriv.tick_size if deriv.tick_size and deriv.tick_size > 0 else 0.05,
-                            "freeze_quantity": freeze_qty,
+                            "freeze_quantity": deriv.freeze_quantity,
                             "instrument_type": deriv.instrument_type,
                             "expiry": deriv.expiry,
                             "source": "INSTRUMENT_MASTER_DERIVATIVE",
@@ -154,17 +150,13 @@ class PositionSizer:
                         }
 
                 lot = inst.lot_size if inst.lot_size and inst.lot_size > 0 else 1
-                freeze_qty = inst.freeze_quantity
-                if freeze_qty is None and inst.asset_type in ("FUTURE", "OPTION"):
-                    sym_u = (inst.underlying_symbol or inst.tradingsymbol or "").upper()
-                    freeze_qty = 1800 if "NIFTY" in sym_u and "BANK" not in sym_u else (900 if "BANK" in sym_u else None)
                 return {
                     "found": True,
                     "tradingsymbol": inst.tradingsymbol,
                     "instrument_key": inst.instrument_key,
                     "lot_size": lot,
                     "tick_size": inst.tick_size if inst.tick_size and inst.tick_size > 0 else 0.05,
-                    "freeze_quantity": freeze_qty,
+                    "freeze_quantity": inst.freeze_quantity,
                     "instrument_type": inst.instrument_type,
                     "expiry": inst.expiry,
                     "source": "INSTRUMENT_MASTER",

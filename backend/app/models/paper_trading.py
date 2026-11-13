@@ -207,6 +207,10 @@ class SimulatedPosition(Base):
     unrealized_pnl = Column(Float, default=0.0, nullable=False)
     realized_pnl = Column(Float, default=0.0, nullable=False)
     total_costs = Column(Float, default=0.0, nullable=False)
+    safety_status = Column(String(30), default="NORMAL", nullable=False)  # NORMAL, STALE_DATA_SUSPENDED
+    mtm_status = Column(String(30), default="VALID", nullable=False)      # VALID, STALE, SUSPENDED
+    last_valid_market_price = Column(Float, nullable=True)
+    last_valid_price_timestamp = Column(DateTime, nullable=True)
     status = Column(String(20), default="OPEN", index=True, nullable=False)  # OPEN, CLOSED, SQUARED_OFF
     entry_order_id = Column(String(50), nullable=True)
     exit_order_id = Column(String(50), nullable=True)
