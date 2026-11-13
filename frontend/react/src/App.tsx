@@ -53,6 +53,7 @@ export const App: React.FC = () => {
             <Route path="market-data" element={<MarketDataMonitor />} />
             <Route path="technical-analysis" element={<TechnicalAnalysis />} />
             <Route path="options-analytics" element={<OptionsAnalytics />} />
+            <Route path="options" element={<Navigate to="/options-analytics" replace />} />
             <Route path="global-cues" element={<GlobalCues />} />
             <Route path="market-bias" element={<MarketBias />} />
             <Route path="backtesting" element={<Backtesting />} />
