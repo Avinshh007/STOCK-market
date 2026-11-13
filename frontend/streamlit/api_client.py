@@ -1558,6 +1558,15 @@ class BackendAPIClient:
             pass
         return None
 
+    def expire_simulated_orders(self, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(f"{self.base_url}/paper-trading/orders/expire", headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
     def get_simulated_positions(self, symbol: Optional[str] = None, strategy_id: Optional[str] = None) -> List[Dict[str, Any]]:
         try:
             params: Dict[str, Any] = {}

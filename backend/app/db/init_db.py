@@ -109,6 +109,19 @@ def _upgrade_sqlite_schema() -> None:
                 if "is_gap_exit" not in trade_cols:
                     conn.execute(text("ALTER TABLE backtest_trades ADD COLUMN is_gap_exit BOOLEAN DEFAULT 0 NOT NULL"))
                 conn.commit()
+
+            if "simulated_orders" in inspector.get_table_names():
+                order_cols = {c["name"] for c in inspector.get_columns("simulated_orders")}
+                if "expired_at" not in order_cols:
+                    conn.execute(text("ALTER TABLE simulated_orders ADD COLUMN expired_at DATETIME"))
+                conn.commit()
+
+            if "instruments" in inspector.get_table_names():
+                inst_cols = {c["name"] for c in inspector.get_columns("instruments")}
+                if "freeze_quantity" in inst_cols:
+                    conn.execute(text("UPDATE instruments SET freeze_quantity = 1800 WHERE freeze_quantity IS NULL AND tradingsymbol LIKE '%NIFTY%' AND tradingsymbol NOT LIKE '%BANK%'"))
+                    conn.execute(text("UPDATE instruments SET freeze_quantity = 900 WHERE freeze_quantity IS NULL AND tradingsymbol LIKE '%BANKNIFTY%'"))
+                    conn.commit()
     except Exception as e:
         app_logger.warning("SQLite schema column upgrade skipped/handled: {}", e)
 

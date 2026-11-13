@@ -29,6 +29,8 @@ from backend.app.schemas.paper_trading import (
     SimulatedTradeResponse,
 )
 from backend.app.services.historical_data_service import HistoricalDataService
+from backend.app.services.data_freshness_service import DataFreshnessService
+from backend.app.services.calendar_service import CalendarService
 from backend.app.services.risk.risk_service import RiskService
 from backend.app.services.backtest.cost_model import SEGMENT_TARIFFS
 
@@ -57,15 +59,50 @@ class SimulatedPositionService:
         )
 
         if open_pos:
-            # Closing existing opposite position
-            cls._close_position_internal(
-                db=db,
-                position=open_pos,
-                exit_price=fill.fill_price,
-                exit_order_id=order.order_id,
-                exit_reason="OPPOSITE_ORDER",
-                timestamp=now,
-                closing_costs=fill.transaction_costs,
+            # Closing existing opposite position (partially or fully)
+            if fill.quantity < open_pos.quantity:
+                cls.close_position_manually(
+                    db=db,
+                    position_id=open_pos.position_id,
+                    exit_reason="OPPOSITE_ORDER",
+                    limit_price=fill.fill_price,
+                    exit_quantity=fill.quantity,
+                )
+            else:
+                cls._close_position_internal(
+                    db=db,
+                    position=open_pos,
+                    exit_price=fill.fill_price,
+                    exit_order_id=order.order_id,
+                    exit_reason="OPPOSITE_ORDER",
+                    timestamp=now,
+                    closing_costs=fill.transaction_costs,
+                )
+            return
+
+        # Check for existing open position in the SAME direction (Position Scaling)
+        same_pos = (
+            db.query(SimulatedPosition)
+            .filter(
+                SimulatedPosition.symbol == order.symbol,
+                SimulatedPosition.direction == pos_direction,
+                SimulatedPosition.status == "OPEN",
+            )
+            .first()
+        )
+        if same_pos:
+            old_qty = same_pos.quantity
+            new_qty = fill.quantity
+            tot_qty = old_qty + new_qty
+            scaled_avg_price = round(((same_pos.average_entry_price * old_qty) + (fill.fill_price * new_qty)) / tot_qty, 2)
+            same_pos.quantity = tot_qty
+            same_pos.average_entry_price = scaled_avg_price
+            same_pos.total_costs = round(same_pos.total_costs + fill.transaction_costs, 2)
+            same_pos.updated_at = now
+            db.commit()
+            app_logger.info(
+                "Scaled open simulated position: {} {} new total {} @ avg ₹{:.2f}",
+                pos_direction, order.symbol, tot_qty, scaled_avg_price
             )
             return
 
@@ -142,8 +179,13 @@ class SimulatedPositionService:
     def update_open_positions_mtm(cls, db: Session) -> Dict[str, Any]:
         """
         Updates MTM unrealized P&L, checks Stop Loss, Target, and Trailing Stops.
-        Returns execution summary.
+        Adheres to calendar trading days, category freshness gating, and gap-through-stop fill pricing.
         """
+        # Calendar trading day check
+        if not CalendarService.is_trading_day():
+            app_logger.debug("Non-trading day/holiday: skipping position MTM evaluation.")
+            return {"positions_evaluated": 0, "positions_closed": 0, "status": "NON_TRADING_DAY"}
+
         open_positions = db.query(SimulatedPosition).filter(SimulatedPosition.status == "OPEN").all()
         if not open_positions:
             return {"positions_evaluated": 0, "positions_closed": 0}
@@ -163,7 +205,23 @@ class SimulatedPositionService:
             if not last_candle:
                 continue
 
+            # Data Freshness Gate for automated exits
+            candle_time = getattr(last_candle, "timestamp", now)
+            freshness_cat = "MARKET_QUOTES" if getattr(last_candle, "is_quote", False) else "CANDLES_HTF"
+            freshness_eval = DataFreshnessService.evaluate_freshness(freshness_cat, candle_time)
+            is_simulated = getattr(last_candle, "is_simulated", False)
+            if not is_simulated and freshness_eval.status == "STALE":
+                app_logger.warning(
+                    "Market data for '{}' is STALE (age {:.1f}s > {}s). Automated exit evaluation suspended (STALE_DATA_SUSPENDED).",
+                    pos.symbol, freshness_eval.age_seconds, freshness_eval.max_allowed_seconds
+                )
+                continue
+
             current_price = float(last_candle.close)
+            candle_open = float(last_candle.open)
+            candle_high = float(last_candle.high)
+            candle_low = float(last_candle.low)
+
             pos.current_market_price = current_price
             pos.updated_at = now
 
@@ -179,18 +237,21 @@ class SimulatedPositionService:
             else:
                 pos.unrealized_pnl = round((pos.average_entry_price - current_price) * pos.quantity, 2)
 
-            # Check Stop Loss Breach
+            # Check Stop Loss Breach (with Gap-Through-Stop pricing)
             sl_triggered = False
-            if pos.direction == "LONG" and current_price <= pos.stop_loss_price:
+            sl_exit_price = current_price
+            if pos.direction == "LONG" and (current_price <= pos.stop_loss_price or candle_low <= pos.stop_loss_price):
                 sl_triggered = True
-            elif pos.direction == "SHORT" and current_price >= pos.stop_loss_price:
+                sl_exit_price = min(candle_open, candle_low, pos.stop_loss_price)
+            elif pos.direction == "SHORT" and (current_price >= pos.stop_loss_price or candle_high >= pos.stop_loss_price):
                 sl_triggered = True
+                sl_exit_price = max(candle_open, candle_high, pos.stop_loss_price)
 
             if sl_triggered:
                 cls._close_position_internal(
                     db=db,
                     position=pos,
-                    exit_price=current_price,
+                    exit_price=sl_exit_price,
                     exit_order_id=None,
                     exit_reason="STOP_LOSS",
                     timestamp=now,
@@ -200,16 +261,16 @@ class SimulatedPositionService:
 
             # Check Target Breach
             tp_triggered = False
-            if pos.direction == "LONG" and current_price >= pos.target_price:
+            if pos.direction == "LONG" and (current_price >= pos.target_price or candle_high >= pos.target_price):
                 tp_triggered = True
-            elif pos.direction == "SHORT" and current_price <= pos.target_price:
+            elif pos.direction == "SHORT" and (current_price <= pos.target_price or candle_low <= pos.target_price):
                 tp_triggered = True
 
             if tp_triggered:
                 cls._close_position_internal(
                     db=db,
                     position=pos,
-                    exit_price=current_price,
+                    exit_price=pos.target_price,
                     exit_order_id=None,
                     exit_reason="TARGET",
                     timestamp=now,
@@ -217,7 +278,7 @@ class SimulatedPositionService:
                 closed_count += 1
                 continue
 
-            # Check Trailing Stop
+            # Check Trailing Stop Ratchet & Trigger (with Gap-Through-Stop pricing)
             if pos.trailing_stop_enabled:
                 if pos.direction == "LONG":
                     gain_points = pos.highest_price_seen - pos.average_entry_price
@@ -225,11 +286,12 @@ class SimulatedPositionService:
                         new_trail_sl = round(pos.highest_price_seen - pos.trailing_stop_distance, 2)
                         if pos.trailing_stop_price is None or new_trail_sl > pos.trailing_stop_price:
                             pos.trailing_stop_price = new_trail_sl
-                        if current_price <= pos.trailing_stop_price:
+                        if current_price <= pos.trailing_stop_price or candle_low <= pos.trailing_stop_price:
+                            trail_exit_price = min(candle_open, current_price, pos.trailing_stop_price)
                             cls._close_position_internal(
                                 db=db,
                                 position=pos,
-                                exit_price=current_price,
+                                exit_price=trail_exit_price,
                                 exit_order_id=None,
                                 exit_reason="TRAILING_STOP",
                                 timestamp=now,
@@ -242,11 +304,12 @@ class SimulatedPositionService:
                         new_trail_sl = round(pos.lowest_price_seen + pos.trailing_stop_distance, 2)
                         if pos.trailing_stop_price is None or new_trail_sl < pos.trailing_stop_price:
                             pos.trailing_stop_price = new_trail_sl
-                        if current_price >= pos.trailing_stop_price:
+                        if current_price >= pos.trailing_stop_price or candle_high >= pos.trailing_stop_price:
+                            trail_exit_price = max(candle_open, current_price, pos.trailing_stop_price)
                             cls._close_position_internal(
                                 db=db,
                                 position=pos,
-                                exit_price=current_price,
+                                exit_price=trail_exit_price,
                                 exit_order_id=None,
                                 exit_reason="TRAILING_STOP",
                                 timestamp=now,
@@ -283,17 +346,109 @@ class SimulatedPositionService:
 
     @classmethod
     def close_position_manually(
-        cls, db: Session, position_id: str, exit_reason: str = "MANUAL", limit_price: Optional[float] = None
+        cls,
+        db: Session,
+        position_id: str,
+        exit_reason: str = "MANUAL",
+        limit_price: Optional[float] = None,
+        exit_quantity: Optional[int] = None,
     ) -> SimulatedTradeResponse:
-        """Manually closes an active simulated position."""
+        """Manually closes an active simulated position (fully or partially)."""
         pos = db.query(SimulatedPosition).filter(SimulatedPosition.position_id == position_id).first()
         if not pos:
             raise ResourceNotFoundError(f"Position '{position_id}' not found.")
         if pos.status != "OPEN":
-            raise BadRequestError(f"Position '{position_id}' is already {pos.status}.")
+            raise BadRequestError(f"Position '{position_id}' is already {pos.status}. Double closure prevented.")
 
         now = datetime.now(timezone.utc)
         exit_price = limit_price or pos.current_market_price
+
+        # Check for Partial Exit
+        if exit_quantity is not None and 0 < exit_quantity < pos.quantity:
+            q_exit = exit_quantity
+            # Calculate Gross P&L on exited quantity
+            if pos.direction == "LONG":
+                gross_pnl = round((exit_price - pos.average_entry_price) * q_exit, 2)
+            else:
+                gross_pnl = round((pos.average_entry_price - exit_price) * q_exit, 2)
+
+            # Pro-rata entry cost allocated to exited portion
+            entry_cost_alloc = round(pos.total_costs * (q_exit / pos.quantity), 2)
+
+            # Closing leg costs for exited portion
+            close_dir = "SELL" if pos.direction == "LONG" else "BUY"
+            from backend.app.services.paper_trading.execution_engine import SimulatedExecutionEngine
+            close_costs, _ = SimulatedExecutionEngine._compute_leg_costs(
+                market_segment=pos.market_segment,
+                price=exit_price,
+                quantity=q_exit,
+                direction=close_dir,
+            )
+
+            trade_costs = round(entry_cost_alloc + close_costs, 2)
+            net_pnl = round(gross_pnl - trade_costs, 2)
+            invested_capital = pos.average_entry_price * q_exit
+            return_pct = round((net_pnl / invested_capital) * 100.0, 3) if invested_capital > 0 else 0.0
+
+            entry_time = pos.entry_time
+            if entry_time is not None:
+                if entry_time.tzinfo is None and now.tzinfo is not None:
+                    entry_time = entry_time.replace(tzinfo=timezone.utc)
+                duration = max(0.0, (now - entry_time).total_seconds())
+            else:
+                duration = 0.0
+
+            # Record SimulatedTrade for this partial exit
+            trade_uid = f"strd_{uuid.uuid4().hex[:12]}"
+            trade = SimulatedTrade(
+                trade_id=trade_uid,
+                position_id=pos.position_id,
+                strategy_id=pos.strategy_id,
+                symbol=pos.symbol,
+                direction=pos.direction,
+                quantity=q_exit,
+                entry_price=pos.average_entry_price,
+                exit_price=exit_price,
+                entry_time=entry_time,
+                exit_time=now,
+                duration_seconds=duration,
+                gross_pnl=gross_pnl,
+                total_costs=trade_costs,
+                net_pnl=net_pnl,
+                return_pct=return_pct,
+                exit_reason=f"PARTIAL_{exit_reason}",
+                cost_model_version="ESTIMATED_NSE_v2",
+                market_regime="INTRADAY",
+                is_simulated=True,
+                provenance="SIMULATED",
+                created_at=now,
+            )
+            db.add(trade)
+
+            # Release pro-rata exposure from RiskService
+            RiskService.record_trade_outcome(
+                db=db,
+                pnl=net_pnl,
+                exposure_released=invested_capital,
+                release_position=False,
+            )
+
+            # Update remaining open position
+            pos.quantity -= q_exit
+            pos.total_costs = max(0.0, round(pos.total_costs - entry_cost_alloc, 2))
+            pos.realized_pnl = round(pos.realized_pnl + net_pnl, 2)
+            pos.current_market_price = exit_price
+            pos.updated_at = now
+            # Status remains OPEN!
+
+            db.commit()
+            app_logger.info(
+                "Partially closed position {}: exited {} units, remaining {}, Net P&L ₹{:.2f}",
+                pos.position_id, q_exit, pos.quantity, net_pnl
+            )
+            return cls._to_trade_response(trade)
+
+        # Full Close
         trade = cls._close_position_internal(
             db=db,
             position=pos,
@@ -317,6 +472,9 @@ class SimulatedPositionService:
         closing_costs: Optional[float] = None,
     ) -> SimulatedTrade:
         """Computes trade P&L, deducts ESTIMATED_NSE_v2 costs, releases risk reservation, and records SimulatedTrade."""
+        if position.status != "OPEN":
+            raise BadRequestError(f"Position '{position.position_id}' is already {position.status}. Double closure prevented.")
+
         # Calculate Gross P&L
         if position.direction == "LONG":
             gross_pnl = round((exit_price - position.average_entry_price) * position.quantity, 2)

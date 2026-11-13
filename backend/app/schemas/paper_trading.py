@@ -166,6 +166,9 @@ class SimulatedOrderCreate(BaseModel):
     trigger_price: Optional[float] = None
     quantity: int = Field(..., gt=0)
     idempotency_key: Optional[str] = None
+    allow_freeze_split: bool = False
+    spread_bps_override: Optional[float] = None
+    slippage_bps_override: Optional[float] = None
 
 
 class SimulatedOrderResponse(BaseModel):
@@ -186,6 +189,7 @@ class SimulatedOrderResponse(BaseModel):
     lot_size: int
     status: str
     filled_quantity: int
+    remaining_quantity: int = 0
     average_fill_price: Optional[float]
     slippage_incurred: float
     costs_incurred: float
@@ -195,6 +199,7 @@ class SimulatedOrderResponse(BaseModel):
     submitted_at: Optional[datetime]
     filled_at: Optional[datetime]
     cancelled_at: Optional[datetime]
+    expired_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
 
@@ -254,6 +259,7 @@ class SimulatedPositionResponse(BaseModel):
 
 class ClosePositionRequest(BaseModel):
     exit_reason: str = "MANUAL"
+    exit_quantity: Optional[int] = None
     limit_price: Optional[float] = None
 
 

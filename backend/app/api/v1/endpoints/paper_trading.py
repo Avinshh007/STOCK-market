@@ -35,6 +35,7 @@ from backend.app.services.paper_trading.signal_engine import StrategySignalEngin
 from backend.app.services.paper_trading.execution_engine import SimulatedExecutionEngine
 from backend.app.services.paper_trading.position_service import SimulatedPositionService
 from backend.app.services.paper_trading.analytics_service import PaperTradingAnalyticsService
+from backend.app.services.risk.risk_service import RiskService
 
 router = APIRouter()
 
@@ -189,6 +190,16 @@ def cancel_order(
     return SimulatedExecutionEngine.cancel_order(db=db, order_id=order_id, reason=reason)
 
 
+@router.post("/orders/expire")
+def expire_orders(
+    current_op: OperatorUser = Depends(get_current_operator),
+    db: Session = Depends(get_db),
+):
+    """Expires unfilled/partially filled simulated orders and releases risk reservations."""
+    count = SimulatedExecutionEngine.expire_open_orders(db=db)
+    return {"status": "SUCCESS", "orders_expired": count, "operator": current_op.username}
+
+
 # --- Open Positions & Trades Endpoints ---
 
 @router.get("/positions", response_model=List[SimulatedPositionResponse])
@@ -208,12 +219,13 @@ def close_position_manually(
     current_op: OperatorUser = Depends(get_current_operator),
     db: Session = Depends(get_db),
 ):
-    """Manually closes an active simulated position."""
+    """Manually closes an active simulated position (partially or fully)."""
     return SimulatedPositionService.close_position_manually(
         db=db,
         position_id=position_id,
         exit_reason=payload.exit_reason,
         limit_price=payload.limit_price,
+        exit_quantity=payload.exit_quantity,
     )
 
 

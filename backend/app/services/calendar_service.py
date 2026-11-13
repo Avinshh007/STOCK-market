@@ -215,3 +215,27 @@ class NSEExpiryCalendarProvider(ExpiryCalendarProvider):
 
 # Global default calendar provider singleton
 default_expiry_calendar = NSEExpiryCalendarProvider()
+
+
+class CalendarService:
+    """Convenience service for trading day & holiday checks."""
+    _provider = default_expiry_calendar
+
+    @classmethod
+    def is_trading_day(cls, dt_or_date: Optional[Any] = None) -> bool:
+        """Returns True if date is a weekday and not an exchange holiday."""
+        if dt_or_date is None:
+            target_date = datetime.now(timezone.utc).date()
+        elif isinstance(dt_or_date, datetime):
+            target_date = dt_or_date.date()
+        elif isinstance(dt_or_date, date):
+            target_date = dt_or_date
+        else:
+            return False
+        return not cls._provider.is_trading_holiday(target_date)
+
+    @classmethod
+    def is_holiday(cls, dt_or_date: Optional[Any] = None) -> bool:
+        """Returns True if date is a weekend or declared exchange holiday."""
+        return not cls.is_trading_day(dt_or_date)
+

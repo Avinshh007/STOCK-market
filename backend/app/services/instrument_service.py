@@ -132,6 +132,7 @@ SAMPLE_BASELINE_INSTRUMENTS = [
         "strike": 24500.0,
         "tick_size": 0.05,
         "lot_size": 25,
+        "freeze_quantity": 1800,
         "underlying_symbol": "NIFTY",
     },
     {
@@ -147,6 +148,7 @@ SAMPLE_BASELINE_INSTRUMENTS = [
         "strike": 24500.0,
         "tick_size": 0.05,
         "lot_size": 25,
+        "freeze_quantity": 1800,
         "underlying_symbol": "NIFTY",
     },
     {
@@ -162,6 +164,7 @@ SAMPLE_BASELINE_INSTRUMENTS = [
         "strike": None,
         "tick_size": 0.05,
         "lot_size": 25,
+        "freeze_quantity": 1800,
         "underlying_symbol": "NIFTY",
     },
     {
@@ -177,6 +180,7 @@ SAMPLE_BASELINE_INSTRUMENTS = [
         "strike": None,
         "tick_size": 0.05,
         "lot_size": 15,
+        "freeze_quantity": 900,
         "underlying_symbol": "BANKNIFTY",
     },
     {
@@ -192,6 +196,7 @@ SAMPLE_BASELINE_INSTRUMENTS = [
         "strike": 50000.0,
         "tick_size": 0.05,
         "lot_size": 15,
+        "freeze_quantity": 900,
         "underlying_symbol": "BANKNIFTY",
     },
     {
@@ -222,6 +227,7 @@ SAMPLE_BASELINE_INSTRUMENTS = [
         "strike": None,
         "tick_size": 0.05,
         "lot_size": 25,
+        "freeze_quantity": 1800,
         "underlying_symbol": "FINNIFTY",
     },
 ]

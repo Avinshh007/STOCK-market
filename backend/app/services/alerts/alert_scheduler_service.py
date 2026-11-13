@@ -956,15 +956,18 @@ class AlertSchedulerService:
                 return {"status": "SKIPPED_MULTI_PROCESS_LOCK", "message": "Lock held by another process."}
 
             from backend.app.services.paper_trading.position_service import SimulatedPositionService
+            from backend.app.services.paper_trading.execution_engine import SimulatedExecutionEngine
             from backend.app.services.paper_trading.analytics_service import PaperTradingAnalyticsService
 
             closed_count = SimulatedPositionService.execute_eod_square_off(db)
+            expired_orders = SimulatedExecutionEngine.expire_open_orders(db)
             snap = PaperTradingAnalyticsService.get_portfolio_snapshot(db)
 
             duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
             res = {
                 "status": "SUCCESS",
                 "positions_squared_off": closed_count,
+                "orders_expired": expired_orders,
                 "realized_pnl_today": snap.realized_pnl,
                 "total_trades_today": snap.total_trades_today,
             }

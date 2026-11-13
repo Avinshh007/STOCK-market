@@ -19,6 +19,8 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
         pass
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 def probe():
     env = os.environ.copy()
@@ -811,8 +813,7 @@ def probe():
         # 68. Simulated Order Lifecycle (LIMIT order submit, query, cancel)
         print("[73/78] Testing Simulated Order Lifecycle (POST /paper-trading/orders LIMIT & DELETE cancel)...")
         # Ensure clean state and off-market testing hours are permitted in risk profile
-        requests.post("http://127.0.0.1:8000/api/v1/paper-trading/positions/square-off", headers=auth_headers, timeout=5)
-        requests.put(
+        res_prof_set = requests.put(
             "http://127.0.0.1:8000/api/v1/risk/profile",
             json={
                 "permitted_hours_start_utc": "00:00",
@@ -823,6 +824,9 @@ def probe():
             headers=auth_headers,
             timeout=5,
         )
+        assert res_prof_set.status_code == 200
+        res_sq_clean = requests.post("http://127.0.0.1:8000/api/v1/paper-trading/positions/square-off", headers=auth_headers, timeout=5)
+        assert res_sq_clean.status_code == 200
         limit_order_payload = {
             "strategy_id": "MOMENTUM_CPR_BREAKOUT",
             "symbol": "NIFTY 50",
@@ -856,14 +860,14 @@ def probe():
         print(f"  -> Simulated Order Lifecycle OK: Order={limit_id}, Created OPEN -> CANCELLED via API")
 
         # 69. Simulated Market Order & Open Position Tracking
-        print("[74/78] Testing Market Order Execution & Position Tracking (POST /orders MARKET & GET /positions)...")
+        print("[74/81] Testing Market Order Execution & Position Tracking (POST /orders MARKET & GET /positions)...")
         mkt_order_payload = {
             "strategy_id": "MOMENTUM_CPR_BREAKOUT",
             "symbol": "NIFTY 50",
             "market_segment": "NSE_EQUITY_INTRADAY",
             "order_type": "MARKET",
             "direction": "BUY",
-            "quantity": 25,
+            "quantity": 50,
         }
         res_mkt_order = requests.post(
             "http://127.0.0.1:8000/api/v1/paper-trading/orders",
@@ -875,7 +879,7 @@ def probe():
         mkt_ord = res_mkt_order.json()
         assert mkt_ord["status"] == "FILLED"
         assert mkt_ord["is_simulated"] is True
-        assert mkt_ord["filled_quantity"] == 25
+        assert mkt_ord["filled_quantity"] == 50
         assert mkt_ord["average_fill_price"] > 0
         assert mkt_ord["costs_incurred"] > 0
 
@@ -887,12 +891,35 @@ def probe():
         active_pos = next((p for p in positions_list if p["symbol"] == "NIFTY 50" and p["status"] == "OPEN"), None)
         assert active_pos is not None
         assert active_pos["direction"] == "LONG"
-        assert active_pos["quantity"] == 25
+        assert active_pos["quantity"] == 50
         pos_id = active_pos["position_id"]
         print(f"  -> Market Order & Position OK: Order={mkt_ord['order_id']}, Fill Price=₹{mkt_ord['average_fill_price']:.2f}, Costs=₹{mkt_ord['costs_incurred']:.2f}, Position={pos_id}")
 
-        # 70. Manual Position Close & Trade History Journal
-        print("[75/78] Testing Manual Position Close & Trade History (POST /positions/{id}/close & GET /trades)...")
+        # 70. Partial Position Close (Phase 11.1 Audit)
+        print("[75/81] Testing Partial Position Close & Remaining Exposure (POST /positions/{id}/close with exit_quantity)...")
+        res_pos_partial = requests.post(
+            f"http://127.0.0.1:8000/api/v1/paper-trading/positions/{pos_id}/close",
+            json={"exit_reason": "PARTIAL_AUDIT", "exit_quantity": 25},
+            headers=auth_headers,
+            timeout=5,
+        )
+        assert res_pos_partial.status_code == 200
+        partial_trade = res_pos_partial.json()
+        assert partial_trade["quantity"] == 25
+        assert partial_trade["exit_reason"] == "PARTIAL_PARTIAL_AUDIT"
+        assert partial_trade["cost_model_version"] == "ESTIMATED_NSE_v2"
+
+        # Verify position remains OPEN with remaining 25 units
+        res_pos_after = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/positions", timeout=5)
+        assert res_pos_after.status_code == 200
+        remaining_pos = next((p for p in res_pos_after.json() if p["position_id"] == pos_id), None)
+        assert remaining_pos is not None
+        assert remaining_pos["status"] == "OPEN"
+        assert remaining_pos["quantity"] == 25
+        print(f"  -> Partial Close OK: Exited 25 units, Net P&L=₹{partial_trade['net_pnl']:+,.2f}, Remaining Position Quantity={remaining_pos['quantity']}")
+
+        # 71. Final Position Close & Trade History Journal
+        print("[76/81] Testing Final Position Close & Trade History (POST /positions/{id}/close & GET /trades)...")
         res_pos_close = requests.post(
             f"http://127.0.0.1:8000/api/v1/paper-trading/positions/{pos_id}/close",
             json={"exit_reason": "MANUAL"},
@@ -910,12 +937,63 @@ def probe():
         res_trades = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/trades", timeout=5)
         assert res_trades.status_code == 200
         trades_list = res_trades.json()
-        assert len(trades_list) >= 1
+        assert len(trades_list) >= 2
         assert any(t["trade_id"] == closed_trade["trade_id"] for t in trades_list)
         print(f"  -> Position Close & Trade Journal OK: Trade={closed_trade['trade_id']}, Net P&L=₹{closed_trade['net_pnl']:+,.2f}, Exit Reason={closed_trade['exit_reason']}")
 
-        # 71. Portfolio Snapshot & Margin Telemetry
-        print("[76/78] Testing Portfolio Snapshot & Margin Telemetry (GET /paper-trading/portfolio)...")
+        # 72. Freeze Quantity Splitting (Phase 11.1 Audit)
+        print("[77/81] Testing Freeze Quantity Splitting (POST /orders with allow_freeze_split=True)...")
+        res_freeze_ord = requests.post(
+            "http://127.0.0.1:8000/api/v1/paper-trading/orders",
+            json={
+                "strategy_id": "MOMENTUM_CPR_BREAKOUT",
+                "symbol": "NIFTY 50",
+                "order_type": "MARKET",
+                "direction": "BUY",
+                "quantity": 3600,
+                "allow_freeze_split": True,
+            },
+            headers=auth_headers,
+            timeout=5,
+        )
+        assert res_freeze_ord.status_code == 201
+        freeze_ord = res_freeze_ord.json()
+        assert freeze_ord["status"] == "FILLED"
+        assert freeze_ord["filled_quantity"] == 3600
+        requests.post("http://127.0.0.1:8000/api/v1/paper-trading/positions/square-off", headers=auth_headers, timeout=5)
+        print(f"  -> Freeze Splitting OK: Order={freeze_ord['order_id']}, Quantity={freeze_ord['filled_quantity']} split and filled")
+
+        # 73. Order Expiry at Session Close (Phase 11.1 Audit)
+        print("[78/81] Testing Order Expiry at Session Close (POST /orders/expire)...")
+        res_exp_ord = requests.post(
+            "http://127.0.0.1:8000/api/v1/paper-trading/orders",
+            json={
+                "symbol": "NIFTY 50",
+                "order_type": "LIMIT",
+                "direction": "BUY",
+                "price": 10000.0,
+                "quantity": 25,
+            },
+            headers=auth_headers,
+            timeout=5,
+        )
+        assert res_exp_ord.status_code == 201
+        unfilled_ord = res_exp_ord.json()
+        assert unfilled_ord["status"] == "OPEN"
+
+        res_expire = requests.post("http://127.0.0.1:8000/api/v1/paper-trading/orders/expire", headers=auth_headers, timeout=5)
+        assert res_expire.status_code == 200
+        exp_data = res_expire.json()
+        assert exp_data["orders_expired"] >= 1
+
+        res_check_ord = requests.get(f"http://127.0.0.1:8000/api/v1/paper-trading/orders/{unfilled_ord['order_id']}", timeout=5)
+        assert res_check_ord.status_code == 200
+        assert res_check_ord.json()["status"] == "EXPIRED"
+        assert res_check_ord.json()["expired_at"] is not None
+        print(f"  -> Order Expiry OK: {exp_data['orders_expired']} orders expired, Order={unfilled_ord['order_id']} Status=EXPIRED")
+
+        # 74. Portfolio Snapshot & Margin Telemetry
+        print("[79/81] Testing Portfolio Snapshot & Margin Telemetry (GET /paper-trading/portfolio)...")
         res_port = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/portfolio", timeout=5)
         assert res_port.status_code == 200
         port_data = res_port.json()
@@ -924,8 +1002,8 @@ def probe():
         assert port_data["is_simulated"] is True
         print(f"  -> Portfolio OK: Capital=₹{port_data['total_capital']:,.2f}, Available Margin=₹{port_data['available_margin']:,.2f}, Realized P&L=₹{port_data['realized_pnl']:+,.2f}")
 
-        # 72. Strategy Performance Analytics & Statistical Sample Size Guardrail
-        print("[77/78] Testing Performance Analytics & Sample Size Guardrail (GET /paper-trading/performance/MOMENTUM_CPR_BREAKOUT)...")
+        # 75. Strategy Performance Analytics & Statistical Sample Size Guardrail
+        print("[80/81] Testing Performance Analytics & Sample Size Guardrail (GET /paper-trading/performance/MOMENTUM_CPR_BREAKOUT)...")
         res_perf = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/performance/MOMENTUM_CPR_BREAKOUT", timeout=5)
         assert res_perf.status_code == 200
         perf_data = res_perf.json()
@@ -934,8 +1012,8 @@ def probe():
         assert "INSUFFICIENT_SAMPLE" in (perf_data["sample_warning"] or "")
         print(f"  -> Performance Analytics OK: Strategy={perf_data['strategy_id']}, Sample Guardrail={perf_data['sample_warning']} (Trades={perf_data['total_trades']})")
 
-        # 73. Multi-Strategy Comparison under ESTIMATED_NSE_v2
-        print("[78/78] Testing Multi-Strategy Comparison (POST /paper-trading/compare)...")
+        # 76. Multi-Strategy Comparison under ESTIMATED_NSE_v2
+        print("[81/81] Testing Multi-Strategy Comparison (POST /paper-trading/compare)...")
         res_cmp = requests.post(
             "http://127.0.0.1:8000/api/v1/paper-trading/compare",
             json={"strategy_ids": ["MOMENTUM_CPR_BREAKOUT", "MEAN_REVERSION_WALL_FADE", "VWAP_TREND_PULLBACK"]},
@@ -948,7 +1026,7 @@ def probe():
         assert len(cmp_data["strategies"]) == 3
         print(f"  -> Strategy Comparison OK: {len(cmp_data['strategies'])} strategies evaluated under {cmp_data['cost_model']}")
 
-        print("\nAll 78 live probe checkpoints succeeded with 100% pass rate!")
+        print("\nAll 81 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

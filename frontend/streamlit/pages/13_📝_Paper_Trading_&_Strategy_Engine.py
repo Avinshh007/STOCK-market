@@ -410,20 +410,34 @@ with tabs[2]:
         st.info("No simulated orders recorded in database.")
     else:
         df_orders = pd.DataFrame(orders)
-        cols_to_show = ["order_id", "symbol", "order_type", "direction", "quantity", "price", "status", "average_fill_price", "slippage_incurred", "costs_incurred", "submitted_at"]
+        cols_to_show = [
+            "order_id", "symbol", "order_type", "direction", "quantity",
+            "filled_quantity", "remaining_quantity", "price", "status",
+            "average_fill_price", "slippage_incurred", "costs_incurred",
+            "submitted_at", "expired_at"
+        ]
         available_cols = [c for c in cols_to_show if c in df_orders.columns]
         st.dataframe(df_orders[available_cols], use_container_width=True)
 
-        # Cancel open orders
-        open_orders = [o for o in orders if o["status"] in ("OPEN", "PENDING")]
+        # Cancel or Expire open orders
+        open_orders = [o for o in orders if o["status"] in ("OPEN", "PENDING", "PARTIALLY_FILLED")]
         if open_orders:
-            st.markdown("#### Cancel Active Order")
-            c_ord_sel = st.selectbox("Select Order to Cancel", [o["order_id"] for o in open_orders])
-            if st.button("Cancel Order", disabled=not st.session_state["operator_token"]):
-                res = api_client.cancel_simulated_order(c_ord_sel, token=st.session_state["operator_token"])
-                if res:
-                    st.success("Order cancelled and risk reservation released!")
-                    st.rerun()
+            st.markdown("#### Manage Active Orders")
+            m_col1, m_col2, m_col3 = st.columns([3, 1, 1])
+            with m_col1:
+                c_ord_sel = st.selectbox("Select Order", [o["order_id"] for o in open_orders])
+            with m_col2:
+                if st.button("Cancel Order", disabled=not st.session_state["operator_token"]):
+                    res = api_client.cancel_simulated_order(c_ord_sel, token=st.session_state["operator_token"])
+                    if res:
+                        st.success("Order cancelled and pro-rata risk reservation released!")
+                        st.rerun()
+            with m_col3:
+                if st.button("Expire All Orders", disabled=not st.session_state["operator_token"]):
+                    res = api_client.expire_simulated_orders(token=st.session_state["operator_token"])
+                    if res:
+                        st.success(f"Expired {res.get('orders_expired')} open orders!")
+                        st.rerun()
 
 # -----------------------------------------------------------------------------
 # TAB 4: OPEN POSITIONS
@@ -461,12 +475,25 @@ with tabs[3]:
                 if p.get("trailing_stop_enabled"):
                     st.caption(f"🔄 **Trailing Stop Active**: Trail Price: ₹{p.get('trailing_stop_price', 0.0):,.2f} | Distance: {p.get('trailing_stop_distance')} pts")
 
-                close_c1, close_c2 = st.columns([4, 1])
+                close_c1, close_c2, close_c3 = st.columns([2, 2, 1])
                 with close_c2:
+                    partial_qty = st.number_input(
+                        "Exit Qty (optional)",
+                        min_value=0,
+                        max_value=int(p["quantity"]),
+                        value=0,
+                        step=int(p.get("lot_size", 1)),
+                        key=f"exit_qty_{p['position_id']}",
+                        help="Leave 0 to close full position, or enter partial quantity."
+                    )
+                with close_c3:
                     if st.button("Close Position", key=f"btn_close_{p['position_id']}", disabled=not st.session_state["operator_token"]):
-                        res = api_client.close_simulated_position(p["position_id"], {"exit_reason": "MANUAL"}, token=st.session_state["operator_token"])
+                        payload = {"exit_reason": "MANUAL"}
+                        if partial_qty > 0 and partial_qty < p["quantity"]:
+                            payload["exit_quantity"] = int(partial_qty)
+                        res = api_client.close_simulated_position(p["position_id"], payload, token=st.session_state["operator_token"])
                         if res:
-                            st.success(f"Position closed! Realized P&L: ₹{res.get('net_pnl', 0.0):,.2f}")
+                            st.success(f"Position executed! Realized P&L: ₹{res.get('net_pnl', 0.0):,.2f}")
                             st.rerun()
                 st.markdown("---")
 

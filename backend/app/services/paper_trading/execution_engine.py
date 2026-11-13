@@ -15,7 +15,7 @@ import json
 import uuid
 import math
 from datetime import datetime, timezone
-from typing import Optional, List, Dict, Tuple, Any
+from typing import Optional, List, Dict, Tuple, Any, Set
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
@@ -37,6 +37,8 @@ from backend.app.schemas.paper_trading import (
 )
 from backend.app.schemas.risk import HypotheticalTradeProposal
 from backend.app.services.risk.risk_service import RiskService
+from backend.app.services.risk.position_sizer import PositionSizer
+from backend.app.services.calendar_service import CalendarService
 from backend.app.services.historical_data_service import HistoricalDataService
 from backend.app.services.data_freshness_service import DataFreshnessService
 from backend.app.services.simulated_feed_service import simulated_feed
@@ -49,6 +51,53 @@ class SimulatedExecutionEngine:
     TICK_SIZE = 0.05
     DEFAULT_SLIPPAGE_BPS = 2.0  # 2 basis points (0.02%)
     DEFAULT_HALF_SPREAD_BPS = 1.5  # 1.5 basis points (0.015%)
+
+    VALID_ORDER_TRANSITIONS: Dict[str, Set[str]] = {
+        "CREATED": {"PENDING", "OPEN", "REJECTED"},
+        "PENDING": {"OPEN", "PARTIALLY_FILLED", "FILLED", "CANCELLED", "REJECTED", "EXPIRED"},
+        "OPEN": {"PARTIALLY_FILLED", "FILLED", "CANCELLED", "EXPIRED"},
+        "PARTIALLY_FILLED": {"PARTIALLY_FILLED", "FILLED", "CANCELLED", "EXPIRED"},
+        "FILLED": set(),
+        "CANCELLED": set(),
+        "REJECTED": set(),
+        "EXPIRED": set(),
+    }
+
+    @classmethod
+    def _transition_order_status(
+        cls,
+        db: Session,
+        order: SimulatedOrder,
+        new_status: str,
+        reason: str = "",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Enforces valid order lifecycle state transitions and logs an immutable audit event."""
+        allowed = cls.VALID_ORDER_TRANSITIONS.get(order.status, set())
+        if new_status not in allowed:
+            raise BadRequestError(
+                f"Invalid order state transition from '{order.status}' to '{new_status}' for order '{order.order_id}'."
+            )
+        old_status = order.status
+        order.status = new_status
+        now = datetime.now(timezone.utc)
+        order.updated_at = now
+        if new_status == "FILLED":
+            order.filled_at = now
+        elif new_status == "CANCELLED":
+            order.cancelled_at = now
+        elif new_status == "EXPIRED":
+            order.expired_at = now
+        elif new_status == "REJECTED":
+            if reason:
+                order.rejection_reason = reason
+
+        evt_payload = {"from_status": old_status, "to_status": new_status, "reason": reason}
+        if details:
+            evt_payload.update(details)
+        cls._log_event(db, order.order_id, new_status, evt_payload)
+        db.commit()
+
 
     @classmethod
     def submit_order(cls, db: Session, payload: SimulatedOrderCreate) -> SimulatedOrderResponse:
@@ -69,33 +118,37 @@ class SimulatedExecutionEngine:
                 app_logger.info("Order submission idempotency hit: {}", payload.idempotency_key)
                 return cls._to_order_response(existing)
 
-        # 2. Instrument & Lot Size Validation
-        clean_sym = payload.symbol.upper().replace(" ", "")
-        is_nifty50 = "NIFTY" in clean_sym and "BANK" not in clean_sym
-        is_banknifty = "BANK" in clean_sym
+        # 2. Dynamic Instrument Master & Metadata Resolution (no hardcoded lot or freeze values)
+        meta = PositionSizer.resolve_instrument_metadata(symbol=payload.symbol, db=db, segment=payload.market_segment)
+        if not meta.get("found"):
+            raise BadRequestError(
+                f"Simulated execution rejected: {meta.get('rejection_reason', 'Instrument metadata not found in Instrument Master.')}"
+            )
+        if meta.get("expiry"):
+            exp_dt = meta["expiry"]
+            exp_utc = exp_dt if exp_dt.tzinfo else exp_dt.replace(tzinfo=timezone.utc)
+            if exp_utc < now:
+                raise BadRequestError(
+                    f"Simulated execution rejected: Contract '{payload.symbol}' has expired on {exp_utc.strftime('%Y-%m-%d %H:%M:%S UTC')}."
+                )
 
-        inst = db.query(Instrument).filter(
-            (Instrument.tradingsymbol == payload.symbol)
-            | (Instrument.name == payload.symbol)
-            | (Instrument.instrument_key == f"NSE_INDEX|{payload.symbol}")
-            | (Instrument.tradingsymbol == "NIFTY" if is_nifty50 else False)
-            | (Instrument.tradingsymbol == "BANKNIFTY" if is_banknifty else False)
-        ).first()
-
-        lot_size = 25 if is_nifty50 else (15 if is_banknifty else (inst.lot_size if inst and inst.lot_size else 1))
-        freeze_qty = 1800 if is_nifty50 else (900 if is_banknifty else (inst.freeze_quantity if inst and inst.freeze_quantity else 1800))
+        lot_size = meta["lot_size"]
+        tick_size = meta.get("tick_size") or cls.TICK_SIZE
+        freeze_qty = meta.get("freeze_quantity")
 
         if payload.quantity % lot_size != 0:
             raise BadRequestError(
                 f"Order quantity {payload.quantity} must be a valid multiple of lot size {lot_size} for {payload.symbol}."
             )
-        if payload.quantity > freeze_qty:
-            raise BadRequestError(
-                f"Order quantity {payload.quantity} exceeds exchange freeze quantity {freeze_qty} for {payload.symbol}."
-            )
+        if freeze_qty and freeze_qty > 0 and payload.quantity > freeze_qty:
+            if not payload.allow_freeze_split:
+                raise BadRequestError(
+                    f"Order quantity {payload.quantity} exceeds exchange freeze quantity {freeze_qty} for {payload.symbol}."
+                )
 
         # 3. Market Feed & Freshness Health Gate
-        inst_key = inst.instrument_key if inst else f"NSE_INDEX|{payload.symbol}"
+        from backend.app.services.paper_trading.position_service import SimulatedPositionService
+        inst_key = SimulatedPositionService._resolve_instrument_key(db, payload.symbol)
         last_candle = (
             db.query(MarketCandle)
             .filter(MarketCandle.instrument_key == inst_key)
@@ -109,7 +162,8 @@ class SimulatedExecutionEngine:
 
         current_market_price = float(last_candle.close) if last_candle else 24000.0
         last_candle_time = getattr(last_candle, "timestamp", now) if last_candle else now
-        freshness_eval = DataFreshnessService.evaluate_freshness("CANDLES_HTF", last_candle_time)
+        freshness_cat = "MARKET_QUOTES" if getattr(last_candle, "is_quote", False) else "CANDLES_HTF"
+        freshness_eval = DataFreshnessService.evaluate_freshness(freshness_cat, last_candle_time)
         is_simulated_candle = getattr(last_candle, "is_simulated", False) if last_candle else False
         is_stale = (freshness_eval.status == "STALE") if not is_simulated_candle else False
         feed_connected = getattr(simulated_feed, "is_running", False) or (last_candle is not None)
@@ -117,12 +171,14 @@ class SimulatedExecutionEngine:
         if not feed_connected:
             raise BadRequestError("Simulated execution rejected: Market feed is disconnected.")
         if is_stale:
-            raise BadRequestError("Simulated execution rejected: Market data feed is stale. Trading paused for safety.")
+            raise BadRequestError(
+                f"Simulated execution rejected: Market data feed is stale ({freshness_cat} age {freshness_eval.age_seconds:.1f}s > {freshness_eval.max_allowed_seconds}s). Trading paused for safety."
+            )
 
-        # Reference price for execution checks (aligned to tick size 0.05)
-        ref_price = round(round((payload.price or current_market_price) / cls.TICK_SIZE) * cls.TICK_SIZE, 2)
-        est_stop_loss = round(round((ref_price * (0.99 if payload.direction == "BUY" else 1.01)) / cls.TICK_SIZE) * cls.TICK_SIZE, 2)
-        est_target = round(round((ref_price * (1.02 if payload.direction == "BUY" else 0.98)) / cls.TICK_SIZE) * cls.TICK_SIZE, 2)
+        # Reference price for execution checks (aligned to contract tick size)
+        ref_price = round(round((payload.price or current_market_price) / tick_size) * tick_size, 2)
+        est_stop_loss = round(round((ref_price * (0.99 if payload.direction == "BUY" else 1.01)) / tick_size) * tick_size, 2)
+        est_target = round(round((ref_price * (1.02 if payload.direction == "BUY" else 0.98)) / tick_size) * tick_size, 2)
 
         # 4. Pre-Trade Risk Gate Evaluation (Phase 9 Integration)
         profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
@@ -213,7 +269,30 @@ class SimulatedExecutionEngine:
 
         # If MARKET order, execute fill immediately against simulated feed price
         if payload.order_type == "MARKET":
-            cls._execute_fill(db, order, current_market_price, now)
+            if freeze_qty and freeze_qty > 0 and payload.quantity > freeze_qty and payload.allow_freeze_split:
+                rem_qty = payload.quantity
+                while rem_qty > 0:
+                    slice_sz = min(rem_qty, freeze_qty)
+                    cls._execute_fill(
+                        db=db,
+                        order=order,
+                        market_price=current_market_price,
+                        timestamp=now,
+                        fill_qty=slice_sz,
+                        spread_bps=payload.spread_bps_override,
+                        slippage_bps=payload.slippage_bps_override,
+                    )
+                    rem_qty -= slice_sz
+            else:
+                cls._execute_fill(
+                    db=db,
+                    order=order,
+                    market_price=current_market_price,
+                    timestamp=now,
+                    fill_qty=payload.quantity,
+                    spread_bps=payload.spread_bps_override,
+                    slippage_bps=payload.slippage_bps_override,
+                )
 
         # If Signal was associated, mark signal as TRIGGERED
         if payload.signal_id:
@@ -228,12 +307,12 @@ class SimulatedExecutionEngine:
     @classmethod
     def process_open_orders(cls, db: Session) -> int:
         """
-        Evaluates active OPEN limit and stop orders against current market prices.
+        Evaluates active OPEN, PENDING, and PARTIALLY_FILLED limit and stop orders against current market prices.
         Called by background scheduler or tick simulator.
         """
         open_orders = (
             db.query(SimulatedOrder)
-            .filter(SimulatedOrder.status.in_(["OPEN", "PENDING"]))
+            .filter(SimulatedOrder.status.in_(["OPEN", "PENDING", "PARTIALLY_FILLED"]))
             .all()
         )
         if not open_orders:
@@ -243,67 +322,123 @@ class SimulatedExecutionEngine:
         filled_count = 0
 
         for order in open_orders:
-            # Check price
             inst_key = f"NSE_INDEX|{order.symbol}"
+            inst = db.query(Instrument).filter(
+                (Instrument.tradingsymbol == order.symbol) | (Instrument.name == order.symbol)
+            ).first()
+            if inst and inst.instrument_key:
+                inst_key = inst.instrument_key
+
             candles_res = HistoricalDataService.get_candles(db, instrument_key=inst_key, timeframe="15m", page_size=1)
             candles = candles_res.candles if hasattr(candles_res, "candles") else []
             if not candles:
                 continue
-            curr_price = float(candles[-1].close)
+            last_c = candles[-1]
+            curr_price = float(last_c.close)
+            candle_open = float(last_c.open)
+
+            # Check freshness
+            freshness = DataFreshnessService.evaluate_freshness("CANDLES_HTF", getattr(last_c, "timestamp", now))
+            if not getattr(last_c, "is_simulated", False) and freshness.status == "STALE":
+                app_logger.warning("Market data for {} is STALE. Skipping order matching.", order.symbol)
+                continue
 
             should_fill = False
+            bench_price = curr_price
+
             if order.order_type == "LIMIT":
                 if order.direction == "BUY" and curr_price <= (order.price or curr_price):
                     should_fill = True
+                    bench_price = order.price or curr_price
                 elif order.direction == "SELL" and curr_price >= (order.price or curr_price):
                     should_fill = True
+                    bench_price = order.price or curr_price
             elif order.order_type == "STOP_MARKET":
+                # Realistic Gap-through-stop fill pricing
                 if order.direction == "BUY" and curr_price >= (order.trigger_price or curr_price):
                     should_fill = True
+                    bench_price = max(candle_open, curr_price, order.trigger_price or curr_price)
                 elif order.direction == "SELL" and curr_price <= (order.trigger_price or curr_price):
                     should_fill = True
+                    bench_price = min(candle_open, curr_price, order.trigger_price or curr_price)
             elif order.order_type == "STOP_LIMIT":
                 if order.direction == "BUY" and curr_price >= (order.trigger_price or curr_price):
                     if curr_price <= (order.price or curr_price):
                         should_fill = True
+                        bench_price = order.price or curr_price
                 elif order.direction == "SELL" and curr_price <= (order.trigger_price or curr_price):
                     if curr_price >= (order.price or curr_price):
                         should_fill = True
+                        bench_price = order.price or curr_price
 
             if should_fill:
-                cls._execute_fill(db, order, curr_price, now)
-                filled_count += 1
+                unfilled_q = order.quantity - order.filled_quantity
+                if unfilled_q > 0:
+                    cls._execute_fill(db, order, bench_price, now, fill_qty=unfilled_q)
+                    filled_count += 1
 
         return filled_count
 
     @classmethod
     def cancel_order(cls, db: Session, order_id: str, reason: str = "User requested cancellation") -> SimulatedOrderResponse:
-        """Cancels an open or pending order and releases any risk reservations."""
+        """Cancels an open, pending, or partially filled order and releases pro-rata risk reservations."""
         order = db.query(SimulatedOrder).filter(SimulatedOrder.order_id == order_id).first()
         if not order:
             raise ResourceNotFoundError(f"Order '{order_id}' not found.")
-        if order.status not in ["OPEN", "PENDING", "CREATED"]:
+        if order.status not in ["OPEN", "PENDING", "CREATED", "PARTIALLY_FILLED"]:
             raise BadRequestError(f"Cannot cancel order '{order_id}' with status '{order.status}'.")
 
-        now = datetime.now(timezone.utc)
-        order.status = "CANCELLED"
-        order.cancelled_at = now
-        order.updated_at = now
+        # Pro-rata release of risk reservation for unfilled quantity
+        if order.risk_reservation_amount > 0 and order.quantity > 0:
+            unfilled_ratio = (order.quantity - order.filled_quantity) / order.quantity
+            release_exp = round(order.risk_reservation_amount * unfilled_ratio, 2)
+            if release_exp > 0:
+                RiskService.record_trade_outcome(
+                    db=db,
+                    pnl=0.0,
+                    exposure_released=release_exp,
+                    release_position=(order.filled_quantity == 0),
+                )
+                order.risk_reservation_amount = round(order.risk_reservation_amount - release_exp, 2)
 
-        # Release risk reservation
-        if order.risk_reservation_amount > 0:
-            RiskService.record_trade_outcome(
-                db=db,
-                pnl=0.0,
-                exposure_released=order.risk_reservation_amount,
-                release_position=True,
-            )
-            order.risk_reservation_amount = 0.0
-
-        cls._log_event(db, order_id, "CANCELLED", {"reason": reason})
+        cls._transition_order_status(db, order, "CANCELLED", reason=reason)
         db.commit()
         db.refresh(order)
         return cls._to_order_response(order)
+
+    @classmethod
+    def expire_open_orders(cls, db: Session) -> int:
+        """Expires all active OPEN, PENDING, CREATED, and PARTIALLY_FILLED orders at session close with pro-rata risk release."""
+        expirable = (
+            db.query(SimulatedOrder)
+            .filter(SimulatedOrder.status.in_(["OPEN", "PENDING", "CREATED", "PARTIALLY_FILLED"]))
+            .all()
+        )
+        if not expirable:
+            return 0
+
+        count = 0
+        now = datetime.now(timezone.utc)
+        for order in expirable:
+            if order.risk_reservation_amount > 0 and order.quantity > 0:
+                unfilled_ratio = (order.quantity - order.filled_quantity) / order.quantity
+                release_exp = round(order.risk_reservation_amount * unfilled_ratio, 2)
+                if release_exp > 0:
+                    RiskService.record_trade_outcome(
+                        db=db,
+                        pnl=0.0,
+                        exposure_released=release_exp,
+                        release_position=(order.filled_quantity == 0),
+                    )
+                    order.risk_reservation_amount = round(order.risk_reservation_amount - release_exp, 2)
+
+            cls._transition_order_status(db, order, "EXPIRED", reason="Market session close / session order expiry")
+            order.expired_at = now
+            count += 1
+
+        db.commit()
+        app_logger.info("Expired {} unfilled/partially filled simulated orders at session close.", count)
+        return count
 
     @classmethod
     def _execute_fill(
@@ -312,11 +447,21 @@ class SimulatedExecutionEngine:
         order: SimulatedOrder,
         market_price: float,
         timestamp: datetime,
-    ) -> SimulatedFill:
+        fill_qty: Optional[int] = None,
+        spread_bps: Optional[float] = None,
+        slippage_bps: Optional[float] = None,
+    ) -> Optional[SimulatedFill]:
         """Simulates fill price applying half-spread and adverse slippage, computes tariffs, and generates fill."""
+        actual_fill_qty = fill_qty if fill_qty is not None else (order.quantity - order.filled_quantity)
+        if actual_fill_qty <= 0:
+            return None
+
+        eff_spread_bps = spread_bps if spread_bps is not None else cls.DEFAULT_HALF_SPREAD_BPS
+        eff_slippage_bps = slippage_bps if slippage_bps is not None else cls.DEFAULT_SLIPPAGE_BPS
+
         # Calculate Half-Spread and Adverse Slippage
-        half_spread = market_price * (cls.DEFAULT_HALF_SPREAD_BPS / 10000.0)
-        slippage_points = market_price * (cls.DEFAULT_SLIPPAGE_BPS / 10000.0)
+        half_spread = market_price * (eff_spread_bps / 10000.0)
+        slippage_points = market_price * (eff_slippage_bps / 10000.0)
 
         if order.direction == "BUY":
             raw_fill = market_price + half_spread + slippage_points
@@ -324,14 +469,15 @@ class SimulatedExecutionEngine:
             raw_fill = market_price - half_spread - slippage_points
 
         # Tick size alignment (round to nearest 0.05)
-        fill_price = round(round(raw_fill / cls.TICK_SIZE) * cls.TICK_SIZE, 2)
-        total_slippage = round(abs(fill_price - market_price) * order.quantity, 2)
+        tick_sz = cls.TICK_SIZE
+        fill_price = round(round(raw_fill / tick_sz) * tick_sz, 2)
+        total_slippage = round(abs(fill_price - market_price) * actual_fill_qty, 2)
 
         # Compute Single Leg Transaction Costs (ESTIMATED_NSE_v2)
         costs, breakdown = cls._compute_leg_costs(
             market_segment=order.market_segment,
             price=fill_price,
-            quantity=order.quantity,
+            quantity=actual_fill_qty,
             direction=order.direction,
         )
 
@@ -342,7 +488,7 @@ class SimulatedExecutionEngine:
             strategy_id=order.strategy_id,
             symbol=order.symbol,
             direction=order.direction,
-            quantity=order.quantity,
+            quantity=actual_fill_qty,
             fill_price=fill_price,
             benchmark_price=market_price,
             slippage=total_slippage,
@@ -353,27 +499,29 @@ class SimulatedExecutionEngine:
         )
         db.add(fill)
 
-        # Update Order
-        order.status = "FILLED"
-        order.filled_quantity = order.quantity
-        order.average_fill_price = fill_price
-        order.slippage_incurred = total_slippage
-        order.costs_incurred = costs
-        order.filled_at = timestamp
+        # Update Order tracking
+        prev_filled = order.filled_quantity or 0
+        new_filled = prev_filled + actual_fill_qty
+        prev_avg = order.average_fill_price or fill_price
+        new_avg = round(((prev_avg * prev_filled) + (fill_price * actual_fill_qty)) / new_filled, 2)
+
+        order.filled_quantity = new_filled
+        order.average_fill_price = new_avg
+        order.slippage_incurred = round((order.slippage_incurred or 0.0) + total_slippage, 2)
+        order.costs_incurred = round((order.costs_incurred or 0.0) + costs, 2)
         order.updated_at = timestamp
 
-        cls._log_event(
-            db,
-            order.order_id,
-            "FILLED",
-            {
-                "fill_id": fill_uid,
-                "fill_price": fill_price,
-                "quantity": order.quantity,
-                "slippage": total_slippage,
-                "costs": costs,
-            },
-        )
+        if new_filled >= order.quantity:
+            cls._transition_order_status(
+                db, order, "FILLED", reason="Order fully filled",
+                details={"fill_id": fill_uid, "fill_price": fill_price, "fill_qty": actual_fill_qty}
+            )
+        else:
+            cls._transition_order_status(
+                db, order, "PARTIALLY_FILLED", reason=f"Order partially filled ({new_filled}/{order.quantity})",
+                details={"fill_id": fill_uid, "fill_price": fill_price, "fill_qty": actual_fill_qty}
+            )
+
         db.commit()
         db.refresh(order)
 
@@ -462,6 +610,7 @@ class SimulatedExecutionEngine:
 
     @classmethod
     def _to_order_response(cls, order: SimulatedOrder) -> SimulatedOrderResponse:
+        rem_qty = max(0, (order.quantity or 0) - (order.filled_quantity or 0))
         return SimulatedOrderResponse(
             id=order.id,
             order_id=order.order_id,
@@ -478,6 +627,7 @@ class SimulatedExecutionEngine:
             lot_size=order.lot_size,
             status=order.status,
             filled_quantity=order.filled_quantity,
+            remaining_quantity=rem_qty,
             average_fill_price=order.average_fill_price,
             slippage_incurred=order.slippage_incurred,
             costs_incurred=order.costs_incurred,
@@ -487,6 +637,7 @@ class SimulatedExecutionEngine:
             submitted_at=order.submitted_at,
             filled_at=order.filled_at,
             cancelled_at=order.cancelled_at,
+            expired_at=order.expired_at,
             created_at=order.created_at,
             updated_at=order.updated_at,
         )
