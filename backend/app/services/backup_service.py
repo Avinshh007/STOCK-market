@@ -49,17 +49,24 @@ class DatabaseBackupService:
         """
         Executes PRAGMA integrity_check on the specified SQLite file.
         Returns (is_healthy, result_str).
+        Safely closes database connection in all cases, even on corrupt files.
         """
+        conn = None
         try:
             conn = sqlite3.connect(str(db_file))
             cursor = conn.cursor()
             res = cursor.execute("PRAGMA integrity_check;").fetchall()
-            conn.close()
             if len(res) == 1 and res[0][0] == "ok":
                 return True, "ok"
             return False, "; ".join(str(r[0]) for r in res)
         except Exception as exc:
             return False, str(exc)
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     @classmethod
     def create_backup(
@@ -201,14 +208,17 @@ class DatabaseBackupService:
         backup_filename: str,
         db: Optional[Session] = None,
         operator_username: str = "ADMIN",
+        target_path: Optional[Path] = None,
     ) -> Dict[str, Any]:
         """
         Safely restores the database from an existing backup:
         1. Validates backup file existence and integrity.
-        2. Creates an emergency pre-restore snapshot of the active database.
-        3. Copies backup file over the active database file (and cleans up -wal and -shm).
-        4. Validates restored database integrity.
-        5. Logs an immutable audit entry.
+        2. Creates an emergency pre-restore snapshot of the target database.
+        3. Cleans up WAL/SHM sidecars to prevent sidecar pollution.
+        4. Copies backup file over the target database file.
+        5. Validates restored database integrity.
+        6. Automatically rolls back to the pre-restore snapshot if restore fails!
+        7. Logs an immutable audit entry.
         """
         backup_dir = cls.get_backup_dir()
         safe_name = Path(backup_filename).name
@@ -222,47 +232,68 @@ class DatabaseBackupService:
         if not is_healthy:
             raise ValueError(f"Cannot restore from corrupt backup: {integrity_msg}")
 
-        source_path = cls.get_source_db_path()
+        dest_path = target_path or cls.get_source_db_path()
         now_utc = datetime.now(timezone.utc)
         ts_str = now_utc.strftime("%Y%m%d_%H%M%S")
 
-        # 2. Create emergency pre-restore snapshot
+        # 2. Create emergency pre-restore snapshot if destination exists
         pre_restore_name = f"pre_restore_snapshot_{ts_str}.db"
         pre_restore_path = backup_dir / pre_restore_name
-        if source_path.exists():
+        has_pre_restore = False
+
+        if dest_path.exists():
             app_logger.info("Creating emergency pre-restore snapshot to {}...", pre_restore_path)
-            src_conn = sqlite3.connect(str(source_path))
+            src_conn = sqlite3.connect(str(dest_path))
             dest_conn = sqlite3.connect(str(pre_restore_path))
             try:
                 src_conn.backup(dest_conn)
+                has_pre_restore = True
             finally:
                 dest_conn.close()
                 src_conn.close()
 
-        # 3. Clean up existing WAL and SHM files to ensure clean state
-        wal_path = Path(str(source_path) + "-wal")
-        shm_path = Path(str(source_path) + "-shm")
-        if wal_path.exists():
-            try:
-                wal_path.unlink()
-            except Exception as e:
-                app_logger.warning("Could not unlink WAL file: {}", e)
-        if shm_path.exists():
-            try:
-                shm_path.unlink()
-            except Exception as e:
-                app_logger.warning("Could not unlink SHM file: {}", e)
+        # Helper to clean up WAL/SHM sidecars
+        def _clean_sidecars(base_file: Path):
+            for ext in ["-wal", "-shm"]:
+                p = Path(str(base_file) + ext)
+                if p.exists():
+                    try:
+                        p.unlink()
+                    except Exception as e:
+                        app_logger.warning("Could not unlink sidecar file {}: {}", p, e)
 
-        # Copy the backup file to active source_path
-        shutil.copy2(str(backup_path), str(source_path))
+        # 3. Dispose active SQLAlchemy engine connections if restoring active DB
+        try:
+            from backend.app.core.database import engine
+            engine.dispose()
+        except Exception:
+            pass
 
-        # 4. Verify restored database integrity
-        is_restored_healthy, restored_msg = cls.check_sqlite_integrity(source_path)
-        if not is_restored_healthy:
-            app_logger.critical("Restored database integrity failed: {}", restored_msg)
-            raise RuntimeError(f"Database restoration failed integrity check: {restored_msg}")
+        _clean_sidecars(dest_path)
 
-        # 5. Audit the restore operation
+        # 4. Perform restore with automatic rollback protection
+        try:
+            shutil.copy2(str(backup_path), str(dest_path))
+            _clean_sidecars(dest_path)
+
+            # 5. Verify restored database integrity
+            is_restored_healthy, restored_msg = cls.check_sqlite_integrity(dest_path)
+            if not is_restored_healthy:
+                raise RuntimeError(f"Post-restore integrity check failed: {restored_msg}")
+
+        except Exception as restore_err:
+            app_logger.critical("Database restore failed: {}. Initiating emergency rollback...", restore_err)
+            if has_pre_restore and pre_restore_path.exists():
+                try:
+                    shutil.copy2(str(pre_restore_path), str(dest_path))
+                    _clean_sidecars(dest_path)
+                    rb_healthy, rb_msg = cls.check_sqlite_integrity(dest_path)
+                    app_logger.warning("Emergency rollback complete. Database state restored: {} ({})", rb_healthy, rb_msg)
+                except Exception as rb_err:
+                    app_logger.critical("Critical: Failed to execute rollback from {}: {}", pre_restore_path, rb_err)
+            raise RuntimeError(f"Database restoration failed and was safely rolled back: {restore_err}")
+
+        # 6. Audit the restore operation
         if db is not None:
             try:
                 audit = SystemAuditLog(
@@ -295,7 +326,7 @@ class DatabaseBackupService:
     def prune_old_backups(cls) -> int:
         """
         Prunes backups exceeding settings.BACKUP_RETENTION_DAYS or settings.BACKUP_MAX_COUNT.
-        Always preserves at least 1 backup regardless of age.
+        Guarantees that at least one valid, uncorrupted backup is preserved at all times.
         """
         backup_dir = cls.get_backup_dir()
         files = sorted(
@@ -310,12 +341,24 @@ class DatabaseBackupService:
         cutoff = now - timedelta(days=settings.BACKUP_RETENTION_DAYS)
         pruned = 0
 
-        # Prune by age, leaving at least 1 file
+        # Helper to check if any remaining backup is valid
+        def _has_valid_remaining(candidates: List[Path]) -> bool:
+            for c in reversed(candidates):
+                is_valid, _ = cls.check_sqlite_integrity(c)
+                if is_valid:
+                    return True
+            return False
+
+        # Prune by age, ensuring at least one valid backup remains
         for f in list(files):
             if len(files) <= 1:
                 break
             mtime = datetime.fromtimestamp(f.stat().st_mtime, tz=timezone.utc)
             if mtime < cutoff:
+                remaining_candidates = [x for x in files if x != f]
+                if not _has_valid_remaining(remaining_candidates):
+                    app_logger.warning("Preserving backup '{}' because it is the only valid backup.", f.name)
+                    continue
                 try:
                     f.unlink()
                     files.remove(f)
@@ -324,9 +367,14 @@ class DatabaseBackupService:
                 except Exception as exc:
                     app_logger.warning("Failed to delete expired backup {}: {}", f.name, exc)
 
-        # Prune by max count
+        # Prune by max count, preserving at least one valid backup
         while len(files) > settings.BACKUP_MAX_COUNT and len(files) > 1:
-            oldest = files.pop(0)
+            oldest = files[0]
+            remaining_candidates = files[1:]
+            if not _has_valid_remaining(remaining_candidates):
+                app_logger.warning("Preserving backup '{}' because no other valid backup exists.", oldest.name)
+                break
+            files.pop(0)
             try:
                 oldest.unlink()
                 pruned += 1

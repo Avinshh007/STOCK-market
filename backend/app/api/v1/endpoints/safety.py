@@ -7,8 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
-from backend.app.core.security import get_current_operator
+from backend.app.core.security import get_current_operator, require_operator_role
 from backend.app.models.operator import OperatorUser
+
+require_operator = require_operator_role(["ADMIN", "OPERATOR"])
 from backend.app.schemas.risk import (
     SafetyControlStatusResponse,
     SafetyControlUpdateRequest,
@@ -40,7 +42,7 @@ def get_safety_status(db: Session = Depends(get_db)) -> SafetyControlStatusRespo
 )
 def update_safety_controls(
     payload: SafetyControlUpdateRequest,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ) -> SafetyControlStatusResponse:
     payload.operator = current_op.username
@@ -56,7 +58,7 @@ def update_safety_controls(
 )
 def trip_kill_switch(
     payload: KillSwitchRequest,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ) -> SafetyControlStatusResponse:
     payload.operator = current_op.username
@@ -72,7 +74,7 @@ def trip_kill_switch(
 )
 def resume_operations(
     payload: ResumeRequest,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ) -> SafetyControlStatusResponse:
     payload.operator = current_op.username

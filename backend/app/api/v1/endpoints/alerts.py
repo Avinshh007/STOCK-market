@@ -30,7 +30,9 @@ from backend.app.services.alerts.alert_service import AlertService
 from backend.app.services.alerts.alert_scheduler_service import alert_scheduler
 from backend.app.models.system import SystemAuditLog
 from backend.app.models.operator import OperatorUser
-from backend.app.core.security import get_current_operator
+from backend.app.core.security import get_current_operator, require_operator_role
+
+require_operator = require_operator_role(["ADMIN", "OPERATOR"])
 
 router = APIRouter(prefix="/alerts", tags=["Module 15 - Alerts & Opportunity Engine"])
 
@@ -168,7 +170,7 @@ def get_scheduler_status() -> AlertSchedulerStatusResponse:
 )
 def pause_scheduler(
     payload: SchedulerControlRequest = SchedulerControlRequest(),
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ) -> AlertSchedulerStatusResponse:
     operator = current_op.username
@@ -200,7 +202,7 @@ def pause_scheduler(
 )
 def resume_scheduler(
     payload: SchedulerControlRequest = SchedulerControlRequest(),
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ) -> AlertSchedulerStatusResponse:
     operator = current_op.username
@@ -232,7 +234,7 @@ def resume_scheduler(
 )
 def trigger_scheduler_scan(
     payload: SchedulerTriggerRequest = SchedulerTriggerRequest(),
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ) -> SchedulerTriggerResponse:
     operator = current_op.username

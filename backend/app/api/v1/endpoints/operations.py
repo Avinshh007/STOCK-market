@@ -47,6 +47,8 @@ from backend.app.services.backup_service import DatabaseBackupService
 
 router = APIRouter(prefix="/operations", tags=["Module 17 & 18 - Operations & Daily Intelligence"])
 
+require_operator = require_operator_role(["ADMIN", "OPERATOR"])
+
 
 # --- Morning Market Brief ---
 
@@ -89,7 +91,7 @@ def get_latest_morning_brief(db: Session = Depends(get_db)):
 )
 def generate_morning_brief(
     request: MorningBriefGenerateRequest,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     report = MorningPrepService.generate_morning_brief(
@@ -154,7 +156,7 @@ def get_latest_eod_summary(db: Session = Depends(get_db)):
 )
 def generate_eod_summary(
     request: EODSummaryGenerateRequest,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     report = EODSummaryService.generate_eod_summary(
@@ -196,7 +198,7 @@ def get_intraday_monitor_status(db: Session = Depends(get_db)):
     summary="Force Intraday Monitor Cycle Execution",
 )
 def force_intraday_monitor_cycle(
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     return IntradayMonitorService.run_monitoring_cycle(db=db, force=True)
@@ -258,7 +260,7 @@ def get_job_execution_history(
 def trigger_operational_job(
     job_id: str,
     force: bool = Query(True),
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     result = alert_scheduler.trigger_job(job_id=job_id, db=db, force=force, operator=current_op.username)
@@ -286,7 +288,7 @@ def get_prediction_evaluation(
 )
 def run_prediction_evaluation(
     symbols: Optional[List[str]] = Query(None),
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     symbols = symbols or ["NIFTY 50", "BANK NIFTY"]
@@ -341,7 +343,7 @@ def get_journal_summary(
 )
 def create_journal_entry(
     payload: TradingJournalEntryCreate,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     entry = TradingJournalService.create_entry(db=db, payload=payload)
@@ -356,7 +358,7 @@ def create_journal_entry(
 def update_journal_entry(
     entry_id: str,
     payload: TradingJournalEntryUpdate,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     entry = TradingJournalService.update_entry(db=db, entry_id=entry_id, payload=payload)
@@ -400,7 +402,7 @@ def get_operational_monitoring_dashboard(db: Session = Depends(get_db)) -> Monit
 )
 def create_database_backup(
     payload: Optional[BackupCreateRequest] = None,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     label = payload.label if payload else None

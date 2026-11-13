@@ -52,7 +52,14 @@ class AlertSchedulerService:
     def __init__(self, interval_seconds: int = 60):
         self.interval_seconds = interval_seconds
         self.worker_id = f"worker_{os.getpid()}_{uuid.uuid4().hex[:8]}"
-        self._scheduler = BackgroundScheduler(timezone=KOLKATA_TZ)
+        self._scheduler = BackgroundScheduler(
+            timezone=KOLKATA_TZ,
+            job_defaults={
+                "coalesce": True,
+                "max_instances": 1,
+                "misfire_grace_time": 300,
+            },
+        )
         self._lock = threading.RLock()
         self._scan_lock = threading.Lock()
         self._job_locks: Dict[str, threading.Lock] = {

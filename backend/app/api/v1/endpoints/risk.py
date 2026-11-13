@@ -7,9 +7,11 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
-from backend.app.core.security import get_current_operator
+from backend.app.core.security import get_current_operator, require_operator_role
 from backend.app.models.operator import OperatorUser
 from backend.app.models.system import SystemAuditLog
+
+require_operator = require_operator_role(["ADMIN", "OPERATOR"])
 from backend.app.schemas.risk import (
     RiskProfileUpdate,
     RiskProfileResponse,
@@ -54,7 +56,7 @@ def get_risk_profile(db: Session = Depends(get_db)) -> RiskProfileResponse:
 )
 def update_risk_profile(
     payload: RiskProfileUpdate,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ) -> RiskProfileResponse:
     res = RiskService.update_profile(db, payload)

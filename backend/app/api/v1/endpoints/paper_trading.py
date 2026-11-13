@@ -10,8 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
-from backend.app.core.security import get_current_operator
+from backend.app.core.security import get_current_operator, require_operator_role
 from backend.app.models.operator import OperatorUser
+
+require_operator = require_operator_role(["ADMIN", "OPERATOR"])
 from backend.app.schemas.paper_trading import (
     StrategyCreate,
     StrategyUpdate,
@@ -54,7 +56,7 @@ def list_strategies(
 @router.post("/strategies", response_model=StrategyResponse, status_code=status.HTTP_201_CREATED)
 def create_strategy(
     payload: StrategyCreate,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Creates a new user-defined strategy with version 1."""
@@ -71,7 +73,7 @@ def get_strategy(strategy_id: str, db: Session = Depends(get_db)):
 def update_strategy(
     strategy_id: str,
     payload: StrategyUpdate,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Updates strategy configuration; bumps version number if parameters are modified."""
@@ -82,7 +84,7 @@ def update_strategy(
 def duplicate_strategy(
     strategy_id: str,
     payload: StrategyDuplicateRequest,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Duplicates an existing strategy."""
@@ -92,7 +94,7 @@ def duplicate_strategy(
 @router.delete("/strategies/{strategy_id}", response_model=StrategyResponse)
 def archive_strategy(
     strategy_id: str,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Archives a strategy (soft delete)."""
@@ -121,7 +123,7 @@ def get_active_signals(
 @router.post("/signals/evaluate", response_model=List[StrategySignalResponse])
 def evaluate_strategy_signals(
     payload: SignalEvaluationRequest,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Triggers signal evaluation across active strategies."""
@@ -137,7 +139,7 @@ def evaluate_strategy_signals(
 def invalidate_signal(
     signal_id: str,
     reason: str = Query("Operator manual invalidation", description="Reason for invalidating signal"),
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Marks an active signal as INVALIDATED."""
@@ -166,7 +168,7 @@ def get_orders(
 @router.post("/orders", response_model=SimulatedOrderResponse, status_code=status.HTTP_201_CREATED)
 def submit_simulated_order(
     payload: SimulatedOrderCreate,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Submits a new simulated order with realistic execution friction and pre-trade risk evaluation."""
@@ -183,7 +185,7 @@ def get_order_by_id(order_id: str, db: Session = Depends(get_db)):
 def cancel_order(
     order_id: str,
     reason: str = Query("Operator cancellation", description="Reason for cancellation"),
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Cancels an open or pending simulated order and releases reserved risk limits."""
@@ -192,7 +194,7 @@ def cancel_order(
 
 @router.post("/orders/expire")
 def expire_orders(
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Expires unfilled/partially filled simulated orders and releases risk reservations."""
@@ -216,7 +218,7 @@ def get_open_positions(
 def close_position_manually(
     position_id: str,
     payload: ClosePositionRequest,
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Manually closes an active simulated position (partially or fully)."""
@@ -231,7 +233,7 @@ def close_position_manually(
 
 @router.post("/positions/square-off")
 def square_off_all_positions(
-    current_op: OperatorUser = Depends(get_current_operator),
+    current_op: OperatorUser = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
     """Mandatory square-off for all open positions."""

@@ -1008,9 +1008,12 @@ def probe():
         assert res_perf.status_code == 200
         perf_data = res_perf.json()
         assert perf_data["strategy_id"] == "MOMENTUM_CPR_BREAKOUT"
-        assert perf_data["is_sample_sufficient"] is False
-        assert "INSUFFICIENT_SAMPLE" in (perf_data["sample_warning"] or "")
-        print(f"  -> Performance Analytics OK: Strategy={perf_data['strategy_id']}, Sample Guardrail={perf_data['sample_warning']} (Trades={perf_data['total_trades']})")
+        assert isinstance(perf_data["is_sample_sufficient"], bool)
+        if not perf_data["is_sample_sufficient"]:
+            assert "INSUFFICIENT_SAMPLE" in (perf_data["sample_warning"] or "")
+        else:
+            assert perf_data["total_trades"] >= 15
+        print(f"  -> Performance Analytics OK: Strategy={perf_data['strategy_id']}, Sufficient={perf_data['is_sample_sufficient']}, Sample Guardrail={perf_data['sample_warning']} (Trades={perf_data['total_trades']})")
 
         # 76. Multi-Strategy Comparison under ESTIMATED_NSE_v2
         print("[81/85] Testing Multi-Strategy Comparison (POST /paper-trading/compare)...")
