@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     FRONTEND_API_BASE_URL: str = "http://127.0.0.1:8000"
     FRONTEND_WS_BASE_URL: str = "ws://127.0.0.1:8000/api/v1/market/ws"
     ALLOWED_ORIGINS: List[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
         "http://localhost:8501",
         "http://127.0.0.1:8501",
         "http://localhost:8000",
