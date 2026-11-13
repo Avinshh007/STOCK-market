@@ -47,7 +47,7 @@ const NAV_ITEMS: NavItem[] = [
   { name: 'Daily Intelligence', to: '/daily-intelligence', icon: Sunrise, moduleNumber: 17 },
   { name: 'Paper Trading Engine', to: '/paper-trading', icon: BookOpenCheck, moduleNumber: 11 },
   { name: 'Observability & Ops', to: '/operations', icon: Activity, moduleNumber: 14 },
-  { name: 'Operator Settings', to: '/settings', icon: Settings },
+  { name: 'Administrator Settings', to: '/settings', icon: Settings },
 ]
 
 export const Sidebar: React.FC = () => {
