@@ -38,10 +38,10 @@ export const Settings: React.FC = () => {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-800 pb-4">
         <div>
           <h1 className="text-xl font-bold uppercase tracking-wider text-slate-100">
-            Operator Settings & Terminal Diagnostics
+            Administrator Settings & Terminal Diagnostics
           </h1>
           <p className="text-xs text-slate-400 font-mono mt-0.5">
-            System configuration, active session telemetry, and role authorization boundaries
+            System configuration, active session telemetry, and administrative authorization scope
           </p>
         </div>
         <Button
@@ -55,20 +55,20 @@ export const Settings: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* 1. Active Operator Profile */}
+        {/* 1. Active Administrator Profile */}
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-slate-100">
-                <User className="h-4 w-4 text-blue-400" />
+                <User className="h-4 w-4 text-purple-400" />
                 <CardTitle className="text-sm uppercase tracking-wide">
-                  Operator Identity
+                  Administrator Identity
                 </CardTitle>
               </div>
               <Badge variant="primary">ID #{user?.id ?? '—'}</Badge>
             </div>
             <CardDescription>
-              Authenticated session parameters verified against SQLite database
+              Authenticated administrator session verified against SQLite database
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 font-mono text-xs">
@@ -77,18 +77,10 @@ export const Settings: React.FC = () => {
               <span className="font-semibold text-slate-100">{user?.username}</span>
             </div>
             <div className="flex justify-between items-center py-1.5 border-b border-slate-800/60">
-              <span className="text-slate-400 font-sans">Assigned Role:</span>
-              <Badge
-                variant={
-                  user?.role === 'ADMIN'
-                    ? 'primary'
-                    : user?.role === 'OPERATOR'
-                    ? 'success'
-                    : 'neutral'
-                }
-              >
+              <span className="text-slate-400 font-sans">Role Privilege:</span>
+              <Badge variant="primary">
                 <Shield className="mr-1 h-3 w-3" />
-                {user?.role}
+                ADMIN (FULL ACCESS)
               </Badge>
             </div>
             <div className="flex justify-between items-center py-1.5 border-b border-slate-800/60">
@@ -114,53 +106,41 @@ export const Settings: React.FC = () => {
               </CardTitle>
             </div>
             <CardDescription>
-              Active role access rights enforced strictly by the FastAPI backend
+              Single administrator privileges enforced strictly by the FastAPI backend
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs">
             <div className="p-2.5 rounded bg-slate-900 border border-slate-800 space-y-1.5">
               <div className="flex items-center gap-2">
                 <CheckCircle className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                <span className="font-medium text-slate-200">Read & Observability Dashboards</span>
+                <span className="font-medium text-slate-200">14 Trading Intelligence Modules</span>
               </div>
               <p className="text-[11px] text-slate-400 pl-5.5">
-                Authorized for VIEWER, OPERATOR, and ADMIN across all 14 intelligence modules.
+                Full unrestricted observation across all market indicators, technical analysis, news sentiment, and global cues.
               </p>
             </div>
 
             <div className="p-2.5 rounded bg-slate-900 border border-slate-800 space-y-1.5">
               <div className="flex items-center gap-2">
-                {user?.role === 'ADMIN' || user?.role === 'OPERATOR' ? (
-                  <CheckCircle className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                ) : (
-                  <span className="h-3.5 w-3.5 rounded-full bg-slate-800 text-slate-500 text-[10px] flex items-center justify-center font-mono">
-                    ✕
-                  </span>
-                )}
+                <CheckCircle className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                 <span className="font-medium text-slate-200">
-                  Paper Trading & Safety Kill Switch
+                  Paper Trading, Risk Limits & Safety Kill Switch
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 pl-5.5">
-                Authorized for OPERATOR and ADMIN. Blocks order submissions for VIEWER with HTTP 403.
+                Full authority to execute simulated orders, configure risk profiles, and trip/resume emergency kill switches.
               </p>
             </div>
 
             <div className="p-2.5 rounded bg-slate-900 border border-slate-800 space-y-1.5">
               <div className="flex items-center gap-2">
-                {user?.role === 'ADMIN' ? (
-                  <CheckCircle className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                ) : (
-                  <span className="h-3.5 w-3.5 rounded-full bg-slate-800 text-slate-500 text-[10px] flex items-center justify-center font-mono">
-                    ✕
-                  </span>
-                )}
+                <CheckCircle className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                 <span className="font-medium text-slate-200">
-                  Disaster Recovery & Backup Restore
+                  Disaster Recovery & Atomic Backup Restore
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 pl-5.5">
-                Restricted to ADMIN only. Non-admin restore requests are rejected with HTTP 403.
+                Full administrative authority to create atomic SQLite snapshots and execute non-destructive database restores.
               </p>
             </div>
           </CardContent>

@@ -47,7 +47,7 @@ from backend.app.services.backup_service import DatabaseBackupService
 
 router = APIRouter(prefix="/operations", tags=["Module 17 & 18 - Operations & Daily Intelligence"])
 
-require_operator = require_operator_role(["ADMIN", "OPERATOR"])
+require_operator = require_operator_role(["ADMIN"])
 
 
 # --- Morning Market Brief ---

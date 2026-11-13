@@ -100,10 +100,21 @@ class OperatorAuthService:
         """
         Seeds default admin operator account if no operators exist in the database.
         Credentials come from settings (OPERATOR_ADMIN_USERNAME, OPERATOR_ADMIN_PASSWORD).
+        Ensures administrator has role ADMIN and is active.
         """
-        existing = db.query(OperatorUser).first()
+        existing = db.query(OperatorUser).filter(OperatorUser.username == settings.OPERATOR_ADMIN_USERNAME).first()
         if existing:
-            return None
+            updated = False
+            if existing.role != "ADMIN":
+                existing.role = "ADMIN"
+                updated = True
+            if not existing.is_active:
+                existing.is_active = True
+                updated = True
+            if updated:
+                db.commit()
+                db.refresh(existing)
+            return existing
 
         username = settings.OPERATOR_ADMIN_USERNAME
         password = settings.OPERATOR_ADMIN_PASSWORD
@@ -138,23 +149,24 @@ class OperatorAuthService:
     @classmethod
     def authenticate(cls, db: Session, username: str, password: str) -> Optional[OperatorUser]:
         """
-        Authenticates operator credentials.
-        Returns OperatorUser if valid, None if invalid.
+        Authenticates administrator credentials.
+        Returns OperatorUser if valid and role is ADMIN, None if invalid.
         """
         op = db.query(OperatorUser).filter(
             OperatorUser.username == username.strip(),
             OperatorUser.is_active == True,
+            OperatorUser.role == "ADMIN",
         ).first()
 
         if not op:
-            app_logger.warning("Operator authentication failed: User '{}' not found or inactive.", username.strip())
+            app_logger.warning("Administrator authentication failed: User '{}' not found, inactive, or not ADMIN.", username.strip())
             return None
 
         if not cls.verify_password(password, op.salt, op.password_hash):
-            app_logger.warning("Operator authentication failed: Invalid password for user '{}'.", username.strip())
+            app_logger.warning("Administrator authentication failed: Invalid password for user '{}'.", username.strip())
             return None
 
-        app_logger.info("Operator '{}' authenticated successfully.", op.username)
+        app_logger.info("Administrator '{}' authenticated successfully.", op.username)
         return op
 
     @classmethod
@@ -220,6 +232,7 @@ class OperatorAuthService:
         op = db.query(OperatorUser).filter(
             OperatorUser.id == sess.operator_id,
             OperatorUser.is_active == True,
+            OperatorUser.role == "ADMIN",
         ).first()
 
         return op

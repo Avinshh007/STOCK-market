@@ -32,7 +32,7 @@ from backend.app.models.system import SystemAuditLog
 from backend.app.models.operator import OperatorUser
 from backend.app.core.security import get_current_operator, require_operator_role
 
-require_operator = require_operator_role(["ADMIN", "OPERATOR"])
+require_operator = require_operator_role(["ADMIN"])
 
 router = APIRouter(prefix="/alerts", tags=["Module 15 - Alerts & Opportunity Engine"])
 

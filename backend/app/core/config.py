@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = "dev-secret-key-market-analyzer-2026-replace-in-prod"
 
-    # Server Configuration & Network Independence
+    # Server Configuration & Network Independence (Local & Private Network Office Setup)
     BACKEND_HOST: str = "127.0.0.1"
     BACKEND_PORT: int = 8000
     FRONTEND_PORT: int = 8501
@@ -40,7 +40,10 @@ class Settings(BaseSettings):
         "http://localhost:8000",
         "http://127.0.0.1:8000",
     ]
-    ALLOWED_ORIGINS_REGEX: Optional[str] = r"^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$"
+    # Permits localhost, 127.0.0.1, and private RFC-1918 networks (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+    ALLOWED_ORIGINS_REGEX: Optional[str] = (
+        r"^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$"
+    )
 
     # Database Configuration (SQLite WAL mode by default, PostgreSQL ready)
     DATABASE_URL: str = f"sqlite:///{PROJECT_ROOT}/data/market_analyzer.db"

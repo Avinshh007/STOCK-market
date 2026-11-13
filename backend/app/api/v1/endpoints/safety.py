@@ -10,7 +10,7 @@ from backend.app.core.database import get_db
 from backend.app.core.security import get_current_operator, require_operator_role
 from backend.app.models.operator import OperatorUser
 
-require_operator = require_operator_role(["ADMIN", "OPERATOR"])
+require_operator = require_operator_role(["ADMIN"])
 from backend.app.schemas.risk import (
     SafetyControlStatusResponse,
     SafetyControlUpdateRequest,

@@ -11,7 +11,7 @@ from backend.app.core.security import get_current_operator, require_operator_rol
 from backend.app.models.operator import OperatorUser
 from backend.app.models.system import SystemAuditLog
 
-require_operator = require_operator_role(["ADMIN", "OPERATOR"])
+require_operator = require_operator_role(["ADMIN"])
 from backend.app.schemas.risk import (
     RiskProfileUpdate,
     RiskProfileResponse,

@@ -15,11 +15,11 @@ class OperatorLoginRequest(BaseModel):
 
 
 class OperatorUserSummary(BaseModel):
-    """Public operator user details."""
+    """Public administrator user details."""
 
     id: int
     username: str
-    role: str
+    role: str = "ADMIN"
     is_active: bool
     created_at: datetime
 

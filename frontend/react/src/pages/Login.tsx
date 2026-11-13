@@ -56,11 +56,11 @@ export const Login: React.FC = () => {
     setLocalError(null)
 
     if (!username.trim()) {
-      setLocalError('Please enter operator username.')
+      setLocalError('Please enter administrator username.')
       return
     }
     if (!password) {
-      setLocalError('Please enter operator password.')
+      setLocalError('Please enter administrator password.')
       return
     }
 
@@ -107,7 +107,7 @@ export const Login: React.FC = () => {
             Market Analyzer Terminal
           </CardTitle>
           <CardDescription className="text-xs text-slate-400 font-mono">
-            Operator Authentication & Role Verification
+            Administrator Authentication & Security Terminal
           </CardDescription>
         </CardHeader>
 
@@ -131,11 +131,11 @@ export const Login: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1 tracking-wide">
-                Operator Username
+                Administrator Username
               </label>
               <Input
                 type="text"
-                placeholder="e.g. admin, operator, or viewer"
+                placeholder="e.g. admin"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 leftIcon={<User className="h-4 w-4" />}
@@ -146,11 +146,11 @@ export const Login: React.FC = () => {
 
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1 tracking-wide">
-                Operator Password
+                Administrator Password
               </label>
               <Input
                 type={showPassword ? 'text' : 'password'}
-                placeholder="Enter secure operator credentials"
+                placeholder="Enter secure administrator credentials"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 leftIcon={<Lock className="h-4 w-4" />}
@@ -190,33 +190,22 @@ export const Login: React.FC = () => {
               isLoading={isLoading}
               disabled={rateLimitTimer !== null}
             >
-              {rateLimitTimer !== null ? `Wait ${rateLimitTimer}s` : 'Authenticate Operator'}
+              {rateLimitTimer !== null ? `Wait ${rateLimitTimer}s` : 'Authenticate Administrator'}
             </Button>
           </form>
 
-          {/* Role Hierarchy Reference */}
+          {/* Security & Access Notice */}
           <div className="rounded border border-slate-800/80 bg-slate-900/60 p-3 mt-4 space-y-2 text-[11px]">
             <div className="flex items-center gap-1.5 text-slate-300 font-semibold tracking-wide">
-              <Shield className="h-3.5 w-3.5 text-blue-400" />
-              <span>Configured Operator Roles</span>
+              <Shield className="h-3.5 w-3.5 text-purple-400" />
+              <span>Administrative Access Terminal</span>
             </div>
-            <div className="grid grid-cols-3 gap-1.5 pt-1 text-center font-mono text-[10px]">
-              <div className="rounded border border-purple-900/50 bg-purple-950/30 p-1.5">
-                <span className="text-purple-300 font-bold block">ADMIN</span>
-                <span className="text-slate-400 text-[9px]">Full Control & DR</span>
-              </div>
-              <div className="rounded border border-blue-900/50 bg-blue-950/30 p-1.5">
-                <span className="text-blue-300 font-bold block">OPERATOR</span>
-                <span className="text-slate-400 text-[9px]">Trading & Safety</span>
-              </div>
-              <div className="rounded border border-slate-800 bg-slate-850 p-1.5">
-                <span className="text-slate-300 font-bold block">VIEWER</span>
-                <span className="text-slate-400 text-[9px]">Read-Only Obs</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 text-slate-400 text-[10px] pt-1">
-              <Info className="h-3 w-3 text-slate-500 shrink-0" />
-              <span>Operator authentication is verified locally against SQLite.</span>
+            <p className="text-slate-400 text-[10px] leading-relaxed">
+              Single administrator account with unrestricted access across all 14 intelligence modules, execution engines, and disaster recovery. Supports concurrent sessions from multiple authorized PCs.
+            </p>
+            <div className="flex items-center gap-1.5 text-slate-500 text-[10px] pt-0.5">
+              <Info className="h-3 w-3 shrink-0" />
+              <span>Authentication is salted with PBKDF2-HMAC-SHA256 and verified locally against SQLite.</span>
             </div>
           </div>
         </CardContent>

@@ -30,7 +30,7 @@ interface AuthStore {
   logout: () => Promise<void>
   checkAuth: () => Promise<boolean>
   clearError: () => void
-  hasRole: (roles: OperatorRole | OperatorRole[]) => boolean
+  hasRole: (roles?: OperatorRole | OperatorRole[]) => boolean
 }
 
 export const useAuthStore = create<AuthStore>((set, get) => {
@@ -143,9 +143,10 @@ export const useAuthStore = create<AuthStore>((set, get) => {
 
     clearError: () => set({ error: null }),
 
-    hasRole: (roles: OperatorRole | OperatorRole[]) => {
+    hasRole: (roles?: OperatorRole | OperatorRole[]) => {
       const currentUser = get().user
-      if (!currentUser) return false
+      if (!currentUser || !currentUser.is_active) return false
+      if (!roles) return currentUser.role === 'ADMIN'
       const allowed = Array.isArray(roles) ? roles : [roles]
       return allowed.includes(currentUser.role)
     },

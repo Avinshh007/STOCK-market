@@ -1,8 +1,9 @@
 /**
- * Type definitions for Operator Authentication and Role-Based Access Control.
+ * Type definitions for Administrator Authentication and Access Control.
+ * Single Role Architecture: ADMIN.
  */
 
-export type OperatorRole = 'ADMIN' | 'OPERATOR' | 'VIEWER'
+export type OperatorRole = 'ADMIN'
 
 export interface OperatorUser {
   id: number

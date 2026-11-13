@@ -97,14 +97,24 @@ def get_current_operator(
     return operator
 
 
-def require_operator_role(allowed_roles: List[str]) -> Callable:
-    """Dependency factory restricting endpoint access to specific operator roles."""
+def require_operator_role(allowed_roles: Optional[List[str]] = None) -> Callable:
+    """
+    Dependency factory restricting endpoint access to administrative roles.
+    Under the simplified single-role model, ensures the authenticated operator has role ADMIN.
+    """
+    target_roles = allowed_roles or ["ADMIN"]
+
     def role_checker(operator: OperatorUser = Depends(get_current_operator)) -> OperatorUser:
-        if operator.role not in allowed_roles:
+        if operator.role != "ADMIN" or (allowed_roles and operator.role not in target_roles):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Forbidden: Operator role '{operator.role}' does not have required permissions ({allowed_roles}).",
+                detail=f"Forbidden: Administrative role 'ADMIN' required (got '{operator.role}').",
             )
         return operator
+
     return role_checker
+
+
+# Single administrative role dependency
+require_admin = require_operator_role(["ADMIN"])
 

@@ -223,8 +223,8 @@ export const Dashboard: React.FC = () => {
             />
           </div>
 
-          {/* Simulation Start / Stop Button for OPERATOR/ADMIN */}
-          {hasRole(['ADMIN', 'OPERATOR']) && (
+          {/* Simulation Start / Stop Button for Administrator */}
+          {hasRole() && (
             <Button
               variant={feedRunning ? 'destructive' : 'terminal'}
               size="sm"

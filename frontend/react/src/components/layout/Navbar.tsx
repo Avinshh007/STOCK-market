@@ -109,7 +109,7 @@ export const Navbar: React.FC = () => {
               size="sm"
               onClick={handleLogout}
               className="text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 h-7 px-2"
-              title="End Operator Session"
+              title="End Administrator Session"
             >
               <LogOut className="h-3.5 w-3.5" />
             </Button>
@@ -120,7 +120,7 @@ export const Navbar: React.FC = () => {
             size="sm"
             onClick={() => navigate('/login')}
           >
-            Operator Login
+            Administrator Login
           </Button>
         )}
       </div>
