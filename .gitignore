@@ -39,6 +39,7 @@ data/*.sqlite
 data/*.sqlite3
 
 # Logs
+logs/
 logs/*.log
 *.log
 

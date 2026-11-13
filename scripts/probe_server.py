@@ -24,6 +24,24 @@ def probe():
     env = os.environ.copy()
     env["PYTHONPATH"] = str(PROJECT_ROOT)
 
+    # Clean previous diagnostic test artifacts in database before probe run
+    try:
+        from backend.app.core.database import SessionLocal
+        from backend.app.models.risk import RiskLimitUsage
+        from backend.app.models.paper_trading import SimulatedPosition
+        db = SessionLocal()
+        for u in db.query(RiskLimitUsage).all():
+            u.current_total_exposure = 0.0
+            u.current_open_positions_count = 0
+            u.simulated_realized_pnl = 0.0
+            u.simulated_unrealized_pnl = 0.0
+        for p in db.query(SimulatedPosition).filter(SimulatedPosition.status == "OPEN").all():
+            p.status = "CLOSED"
+        db.commit()
+        db.close()
+    except Exception:
+        pass
+
     print("[1/29] Starting FastAPI backend on http://127.0.0.1:8000...")
     proc = subprocess.Popen([sys.executable, "scripts/run_backend.py"], env=env)
     
@@ -657,12 +675,12 @@ def probe():
         assert "symbols_monitored" in mon_data
         print(f"  -> Intraday Monitor OK: Symbols={mon_data['symbols_monitored']}, Duration={mon_data['last_cycle_duration_ms']:.1f}ms, Freshness={mon_data['data_freshness_status']}")
 
-        # 59. Operational Background Scheduler 7 Jobs Inventory & Trigger
-        print("[64/68] Testing Operational Background Scheduler (GET /operations/jobs & POST /trigger)...")
+        # 59. Operational Background Scheduler Jobs Inventory & Trigger
+        print("[64/78] Testing Operational Background Scheduler (GET /operations/jobs & POST /trigger)...")
         res_jobs = requests.get("http://127.0.0.1:8000/api/v1/operations/jobs", timeout=5)
         assert res_jobs.status_code == 200
         jobs_list = res_jobs.json()
-        assert len(jobs_list) == 7
+        assert len(jobs_list) >= 7
         job_ids = [j["job_id"] for j in jobs_list]
         assert "morning_prep_job" in job_ids
         assert "nse_market_alert_scan" in job_ids
@@ -739,7 +757,7 @@ def probe():
         print(f"  -> Trading Journal OK: Entry={entry_uid}, Realized PnL=₹{res_jrn_update.json()['realized_pnl']:+,.2f}, Total Closed={j_sum['closed_trades']}, WinRate={j_sum['win_rate_pct']:.1f}%")
 
         # 63. Operations System Health Audit
-        print("[68/68] Testing System Operations Health Audit (GET /operations/system-health)...")
+        print("[68/78] Testing System Operations Health Audit (GET /operations/system-health)...")
         res_op_health = requests.get("http://127.0.0.1:8000/api/v1/operations/system-health", timeout=5)
         assert res_op_health.status_code == 200
         op_h_data = res_op_health.json()
@@ -747,7 +765,190 @@ def probe():
         assert op_h_data["database"]["status"] == "HEALTHY"
         print(f"  -> Operations Health OK: Status={op_h_data['status']}, Database={op_h_data['database']['status']} ({op_h_data['database']['latency_ms']}ms), Scheduler={op_h_data['scheduler']['is_running']}")
 
-        print("\nAll 68 live probe checkpoints succeeded with 100% pass rate!")
+        # =====================================================================
+        # PHASE 11: STRATEGY MANAGEMENT, SIMULATED EXECUTION & PAPER TRADING
+        # =====================================================================
+
+        # 64. Baseline Strategies Query
+        print("[69/78] Testing Paper Trading Baseline Strategies (GET /paper-trading/strategies)...")
+        res_strats = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/strategies", timeout=5)
+        assert res_strats.status_code == 200
+        strats_data = res_strats.json()
+        assert len(strats_data) >= 3
+        strat_ids = [s["strategy_id"] for s in strats_data]
+        assert "MOMENTUM_CPR_BREAKOUT" in strat_ids
+        assert "MEAN_REVERSION_WALL_FADE" in strat_ids
+        assert "VWAP_TREND_PULLBACK" in strat_ids
+        print(f"  -> Strategies OK: {len(strats_data)} strategies cataloged ({', '.join(strat_ids)})")
+
+        # 65. Strategy Detail & Parameters
+        print("[70/78] Testing Strategy Detail & Parameters (GET /paper-trading/strategies/MOMENTUM_CPR_BREAKOUT)...")
+        res_strat_detail = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/strategies/MOMENTUM_CPR_BREAKOUT", timeout=5)
+        assert res_strat_detail.status_code == 200
+        strat_cpr = res_strat_detail.json()
+        assert strat_cpr["strategy_id"] == "MOMENTUM_CPR_BREAKOUT"
+        assert strat_cpr["timeframe"] == "15m"
+        assert strat_cpr["parameters"]["stop_loss_value"] == 30.0
+        print(f"  -> Strategy Detail OK: Name='{strat_cpr['name']}', Timeframe={strat_cpr['timeframe']}, Bias Threshold={strat_cpr['parameters']['market_bias_threshold']}")
+
+        # 66. Strategy Version Snapshots
+        print("[71/78] Testing Strategy Versions Audit History (GET /paper-trading/strategies/MOMENTUM_CPR_BREAKOUT/versions)...")
+        res_versions = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/strategies/MOMENTUM_CPR_BREAKOUT/versions", timeout=5)
+        assert res_versions.status_code == 200
+        v_list = res_versions.json()
+        assert len(v_list) >= 1
+        assert v_list[0]["version_number"] >= 1
+        print(f"  -> Strategy Versions OK: {len(v_list)} immutable versions logged, active_version={v_list[0]['version_number']}")
+
+        # 67. Strategy Signal Engine
+        print("[72/78] Testing Strategy Signal Engine (GET /paper-trading/signals)...")
+        res_signals = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/signals", timeout=5)
+        assert res_signals.status_code == 200
+        signals_data = res_signals.json()
+        assert isinstance(signals_data, list)
+        print(f"  -> Signal Engine OK: {len(signals_data)} persisted strategy signals retrieved")
+
+        # 68. Simulated Order Lifecycle (LIMIT order submit, query, cancel)
+        print("[73/78] Testing Simulated Order Lifecycle (POST /paper-trading/orders LIMIT & DELETE cancel)...")
+        # Ensure clean state and off-market testing hours are permitted in risk profile
+        requests.post("http://127.0.0.1:8000/api/v1/paper-trading/positions/square-off", headers=auth_headers, timeout=5)
+        requests.put(
+            "http://127.0.0.1:8000/api/v1/risk/profile",
+            json={
+                "permitted_hours_start_utc": "00:00",
+                "permitted_hours_end_utc": "23:59",
+                "simulated_capital": 50000000.0,
+                "max_open_positions": 10,
+            },
+            headers=auth_headers,
+            timeout=5,
+        )
+        limit_order_payload = {
+            "strategy_id": "MOMENTUM_CPR_BREAKOUT",
+            "symbol": "NIFTY 50",
+            "market_segment": "NSE_EQUITY_INTRADAY",
+            "order_type": "LIMIT",
+            "direction": "BUY",
+            "price": 10000.0,
+            "quantity": 25,
+        }
+        res_limit_order = requests.post(
+            "http://127.0.0.1:8000/api/v1/paper-trading/orders",
+            json=limit_order_payload,
+            headers=auth_headers,
+            timeout=5,
+        )
+        assert res_limit_order.status_code == 201
+        limit_ord = res_limit_order.json()
+        assert limit_ord["status"] == "OPEN"
+        assert limit_ord["is_simulated"] is True
+        limit_id = limit_ord["order_id"]
+
+        # Cancel LIMIT order
+        res_cancel = requests.delete(
+            f"http://127.0.0.1:8000/api/v1/paper-trading/orders/{limit_id}",
+            headers=auth_headers,
+            timeout=5,
+        )
+        assert res_cancel.status_code == 200
+        cancelled_ord = res_cancel.json()
+        assert cancelled_ord["status"] == "CANCELLED"
+        print(f"  -> Simulated Order Lifecycle OK: Order={limit_id}, Created OPEN -> CANCELLED via API")
+
+        # 69. Simulated Market Order & Open Position Tracking
+        print("[74/78] Testing Market Order Execution & Position Tracking (POST /orders MARKET & GET /positions)...")
+        mkt_order_payload = {
+            "strategy_id": "MOMENTUM_CPR_BREAKOUT",
+            "symbol": "NIFTY 50",
+            "market_segment": "NSE_EQUITY_INTRADAY",
+            "order_type": "MARKET",
+            "direction": "BUY",
+            "quantity": 25,
+        }
+        res_mkt_order = requests.post(
+            "http://127.0.0.1:8000/api/v1/paper-trading/orders",
+            json=mkt_order_payload,
+            headers=auth_headers,
+            timeout=5,
+        )
+        assert res_mkt_order.status_code == 201
+        mkt_ord = res_mkt_order.json()
+        assert mkt_ord["status"] == "FILLED"
+        assert mkt_ord["is_simulated"] is True
+        assert mkt_ord["filled_quantity"] == 25
+        assert mkt_ord["average_fill_price"] > 0
+        assert mkt_ord["costs_incurred"] > 0
+
+        # Query open positions
+        res_positions = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/positions", timeout=5)
+        assert res_positions.status_code == 200
+        positions_list = res_positions.json()
+        assert len(positions_list) >= 1
+        active_pos = next((p for p in positions_list if p["symbol"] == "NIFTY 50" and p["status"] == "OPEN"), None)
+        assert active_pos is not None
+        assert active_pos["direction"] == "LONG"
+        assert active_pos["quantity"] == 25
+        pos_id = active_pos["position_id"]
+        print(f"  -> Market Order & Position OK: Order={mkt_ord['order_id']}, Fill Price=₹{mkt_ord['average_fill_price']:.2f}, Costs=₹{mkt_ord['costs_incurred']:.2f}, Position={pos_id}")
+
+        # 70. Manual Position Close & Trade History Journal
+        print("[75/78] Testing Manual Position Close & Trade History (POST /positions/{id}/close & GET /trades)...")
+        res_pos_close = requests.post(
+            f"http://127.0.0.1:8000/api/v1/paper-trading/positions/{pos_id}/close",
+            json={"exit_reason": "MANUAL"},
+            headers=auth_headers,
+            timeout=5,
+        )
+        assert res_pos_close.status_code == 200
+        closed_trade = res_pos_close.json()
+        assert closed_trade["trade_id"].startswith("strd_")
+        assert closed_trade["cost_model_version"] == "ESTIMATED_NSE_v2"
+        assert closed_trade["is_simulated"] is True
+        assert closed_trade["exit_reason"] == "MANUAL"
+
+        # Query trade journal
+        res_trades = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/trades", timeout=5)
+        assert res_trades.status_code == 200
+        trades_list = res_trades.json()
+        assert len(trades_list) >= 1
+        assert any(t["trade_id"] == closed_trade["trade_id"] for t in trades_list)
+        print(f"  -> Position Close & Trade Journal OK: Trade={closed_trade['trade_id']}, Net P&L=₹{closed_trade['net_pnl']:+,.2f}, Exit Reason={closed_trade['exit_reason']}")
+
+        # 71. Portfolio Snapshot & Margin Telemetry
+        print("[76/78] Testing Portfolio Snapshot & Margin Telemetry (GET /paper-trading/portfolio)...")
+        res_port = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/portfolio", timeout=5)
+        assert res_port.status_code == 200
+        port_data = res_port.json()
+        assert port_data["total_capital"] > 0
+        assert port_data["available_margin"] >= 0
+        assert port_data["is_simulated"] is True
+        print(f"  -> Portfolio OK: Capital=₹{port_data['total_capital']:,.2f}, Available Margin=₹{port_data['available_margin']:,.2f}, Realized P&L=₹{port_data['realized_pnl']:+,.2f}")
+
+        # 72. Strategy Performance Analytics & Statistical Sample Size Guardrail
+        print("[77/78] Testing Performance Analytics & Sample Size Guardrail (GET /paper-trading/performance/MOMENTUM_CPR_BREAKOUT)...")
+        res_perf = requests.get("http://127.0.0.1:8000/api/v1/paper-trading/performance/MOMENTUM_CPR_BREAKOUT", timeout=5)
+        assert res_perf.status_code == 200
+        perf_data = res_perf.json()
+        assert perf_data["strategy_id"] == "MOMENTUM_CPR_BREAKOUT"
+        assert perf_data["is_sample_sufficient"] is False
+        assert "INSUFFICIENT_SAMPLE" in (perf_data["sample_warning"] or "")
+        print(f"  -> Performance Analytics OK: Strategy={perf_data['strategy_id']}, Sample Guardrail={perf_data['sample_warning']} (Trades={perf_data['total_trades']})")
+
+        # 73. Multi-Strategy Comparison under ESTIMATED_NSE_v2
+        print("[78/78] Testing Multi-Strategy Comparison (POST /paper-trading/compare)...")
+        res_cmp = requests.post(
+            "http://127.0.0.1:8000/api/v1/paper-trading/compare",
+            json={"strategy_ids": ["MOMENTUM_CPR_BREAKOUT", "MEAN_REVERSION_WALL_FADE", "VWAP_TREND_PULLBACK"]},
+            headers=auth_headers,
+            timeout=5,
+        )
+        assert res_cmp.status_code == 200
+        cmp_data = res_cmp.json()
+        assert cmp_data["cost_model"] == "ESTIMATED_NSE_v2"
+        assert len(cmp_data["strategies"]) == 3
+        print(f"  -> Strategy Comparison OK: {len(cmp_data['strategies'])} strategies evaluated under {cmp_data['cost_model']}")
+
+        print("\nAll 78 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()

@@ -134,21 +134,34 @@ def test_snapshot_storage_and_deduplication(db_session: Session):
 def test_fii_dii_net_calculation(db_session: Session):
     """Verify that net values strictly equal buy minus sell and combined equals FII + DII net."""
     today = date(2026, 11, 12)
-    flow = InstitutionalFlow(
-        trading_date=today,
-        fii_buy_value=12450.50,
-        fii_sell_value=14200.75,
-        fii_net_value=round(12450.50 - 14200.75, 2),  # -1750.25
-        dii_buy_value=13800.00,
-        dii_sell_value=11100.25,
-        dii_net_value=round(13800.00 - 11100.25, 2),  # +2699.75
-        combined_net_value=round(-1750.25 + 2699.75, 2),  # +949.50
-        market_segment="CASH",
-        publication_timestamp=datetime.now(timezone.utc),
-        source_name="TEST_DISCLOSURE",
-        is_simulated=True,
-    )
-    db_session.merge(flow)
+    existing = db_session.query(InstitutionalFlow).filter(InstitutionalFlow.trading_date == today).first()
+    if existing:
+        existing.fii_buy_value = 12450.50
+        existing.fii_sell_value = 14200.75
+        existing.fii_net_value = round(12450.50 - 14200.75, 2)
+        existing.dii_buy_value = 13800.00
+        existing.dii_sell_value = 11100.25
+        existing.dii_net_value = round(13800.00 - 11100.25, 2)
+        existing.combined_net_value = round(-1750.25 + 2699.75, 2)
+        existing.market_segment = "CASH"
+        existing.source_name = "TEST_DISCLOSURE"
+        existing.is_simulated = True
+    else:
+        flow = InstitutionalFlow(
+            trading_date=today,
+            fii_buy_value=12450.50,
+            fii_sell_value=14200.75,
+            fii_net_value=round(12450.50 - 14200.75, 2),  # -1750.25
+            dii_buy_value=13800.00,
+            dii_sell_value=11100.25,
+            dii_net_value=round(13800.00 - 11100.25, 2),  # +2699.75
+            combined_net_value=round(-1750.25 + 2699.75, 2),  # +949.50
+            market_segment="CASH",
+            publication_timestamp=datetime.now(timezone.utc),
+            source_name="TEST_DISCLOSURE",
+            is_simulated=True,
+        )
+        db_session.add(flow)
     db_session.commit()
 
     retrieved = db_session.query(InstitutionalFlow).filter(InstitutionalFlow.trading_date == today).first()

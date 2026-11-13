@@ -45,6 +45,8 @@ class AlertSchedulerService:
     EOD_SUMMARY_JOB_ID = "eod_summary_job"
     EVENING_PREDICTION_EVAL_JOB_ID = "evening_prediction_eval_job"
     DAILY_HEALTH_REPORT_JOB_ID = "daily_health_report_job"
+    PAPER_STRATEGY_SCAN_JOB_ID = "paper_strategy_scan_job"
+    PAPER_EOD_SQUAREOFF_JOB_ID = "paper_eod_squareoff_job"
 
     def __init__(self, interval_seconds: int = 60):
         self.interval_seconds = interval_seconds
@@ -60,6 +62,8 @@ class AlertSchedulerService:
             self.EOD_SUMMARY_JOB_ID: threading.Lock(),
             self.EVENING_PREDICTION_EVAL_JOB_ID: threading.Lock(),
             self.DAILY_HEALTH_REPORT_JOB_ID: threading.Lock(),
+            self.PAPER_STRATEGY_SCAN_JOB_ID: threading.Lock(),
+            self.PAPER_EOD_SQUAREOFF_JOB_ID: threading.Lock(),
         }
         self.calendar_provider = NSEExpiryCalendarProvider()
 
@@ -309,12 +313,36 @@ class AlertSchedulerService:
                     coalesce=True,
                 )
 
+            # 8. Paper Trading Strategy & Position Evaluation Scan (every 60s)
+            if not self._scheduler.get_job(self.PAPER_STRATEGY_SCAN_JOB_ID):
+                self._scheduler.add_job(
+                    func=lambda: self._run_paper_strategy_scan(force=False, triggered_by="SCHEDULED"),
+                    trigger=IntervalTrigger(seconds=self.interval_seconds, timezone=KOLKATA_TZ),
+                    id=self.PAPER_STRATEGY_SCAN_JOB_ID,
+                    name="Paper Trading Strategy Signals & MTM Evaluation Scan",
+                    replace_existing=True,
+                    max_instances=1,
+                    coalesce=True,
+                )
+
+            # 9. Paper Trading EOD Square-Off Job (15:20 IST on trading days)
+            if not self._scheduler.get_job(self.PAPER_EOD_SQUAREOFF_JOB_ID):
+                self._scheduler.add_job(
+                    func=lambda: self._run_paper_eod_squareoff(force=False, triggered_by="SCHEDULED"),
+                    trigger=CronTrigger(day_of_week="mon-fri", hour=15, minute=20, timezone=KOLKATA_TZ),
+                    id=self.PAPER_EOD_SQUAREOFF_JOB_ID,
+                    name="Paper Trading Intraday EOD Square-Off",
+                    replace_existing=True,
+                    max_instances=1,
+                    coalesce=True,
+                )
+
             if not self._scheduler.running:
                 self._scheduler.start()
 
             self.is_running = True
             self.is_paused = False
-            app_logger.info("AlertSchedulerService started successfully with 7 operational jobs.")
+            app_logger.info("AlertSchedulerService started successfully with 9 operational jobs.")
 
     def shutdown_scheduler(self) -> None:
         """Gracefully shuts down the background scheduler."""
@@ -395,6 +423,10 @@ class AlertSchedulerService:
             return self._run_prediction_eval(force=force, external_db=db, triggered_by=triggered_by)
         elif job_id == self.DAILY_HEALTH_REPORT_JOB_ID:
             return self._run_daily_health_report(force=force, external_db=db, triggered_by=triggered_by)
+        elif job_id == self.PAPER_STRATEGY_SCAN_JOB_ID:
+            return self._run_paper_strategy_scan(force=force, external_db=db, triggered_by=triggered_by)
+        elif job_id == self.PAPER_EOD_SQUAREOFF_JOB_ID:
+            return self._run_paper_eod_squareoff(force=force, external_db=db, triggered_by=triggered_by)
         else:
             return {"status": "ERROR", "message": f"Unknown job_id: '{job_id}'"}
 
@@ -835,6 +867,127 @@ class AlertSchedulerService:
                 db.close()
             lock.release()
 
+    def _run_paper_strategy_scan(
+        self, force: bool = False, external_db: Optional[Any] = None, triggered_by: str = "SCHEDULED"
+    ) -> Dict[str, Any]:
+        """Job: Paper Trading Strategy Signals & MTM Evaluation Scan (Interval)."""
+        lock = self._job_locks[self.PAPER_STRATEGY_SCAN_JOB_ID]
+        if not lock.acquire(blocking=False):
+            return {"status": "SKIPPED_OVERLAPPING", "message": "Paper strategy scan already running."}
+
+        start_time = time.perf_counter()
+        started_at = datetime.now(timezone.utc)
+        session_created = False
+        db = external_db
+        if db is None:
+            db = SessionLocal()
+            session_created = True
+
+        lock_acquired = False
+        try:
+            lock_acquired = self.acquire_distributed_lock(db, lock_name=self.PAPER_STRATEGY_SCAN_JOB_ID)
+            if not lock_acquired:
+                return {"status": "SKIPPED_MULTI_PROCESS_LOCK", "message": "Lock held by another process."}
+
+            # 1. Process Open Orders (Simulated execution)
+            from backend.app.services.paper_trading.execution_engine import SimulatedExecutionEngine
+            filled_orders = SimulatedExecutionEngine.process_open_orders(db)
+
+            # 2. Evaluate Strategy Signals
+            from backend.app.services.paper_trading.signal_engine import StrategySignalEngine
+            signals = StrategySignalEngine.evaluate_strategy_signals(db, force_evaluate=force)
+
+            # 3. Update Position MTM and evaluate SL/TP/Trailing Stops
+            from backend.app.services.paper_trading.position_service import SimulatedPositionService
+            mtm_res = SimulatedPositionService.update_open_positions_mtm(db)
+
+            # 4. Clean up stale signals
+            expired_signals = StrategySignalEngine.expire_stale_signals(db, max_age_hours=6)
+
+            duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            res = {
+                "status": "SUCCESS",
+                "filled_orders": filled_orders,
+                "signals_evaluated": len(signals),
+                "positions_evaluated": mtm_res.get("positions_evaluated", 0),
+                "positions_closed": mtm_res.get("positions_closed", 0),
+                "expired_signals": expired_signals,
+            }
+            self._log_job_execution(
+                db, self.PAPER_STRATEGY_SCAN_JOB_ID, "Paper Strategy Scan", "SUCCESS",
+                triggered_by, started_at, duration_ms=duration_ms, items_processed=len(signals), result_summary=res
+            )
+            return res
+        except Exception as exc:
+            app_logger.error("Paper strategy scan job failed: {}", exc)
+            duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            self._log_job_execution(
+                db, self.PAPER_STRATEGY_SCAN_JOB_ID, "Paper Strategy Scan", "FAILED",
+                triggered_by, started_at, duration_ms=duration_ms, error_message=str(exc)
+            )
+            return {"status": "FAILED", "error": str(exc)}
+        finally:
+            if lock_acquired and db is not None:
+                self.release_distributed_lock(db, lock_name=self.PAPER_STRATEGY_SCAN_JOB_ID)
+            if session_created and db is not None:
+                db.close()
+            lock.release()
+
+    def _run_paper_eod_squareoff(
+        self, force: bool = False, external_db: Optional[Any] = None, triggered_by: str = "SCHEDULED"
+    ) -> Dict[str, Any]:
+        """Job: Paper Trading Intraday EOD Square-Off (15:20 IST)."""
+        lock = self._job_locks[self.PAPER_EOD_SQUAREOFF_JOB_ID]
+        if not lock.acquire(blocking=False):
+            return {"status": "SKIPPED_OVERLAPPING", "message": "Paper EOD square-off already running."}
+
+        start_time = time.perf_counter()
+        started_at = datetime.now(timezone.utc)
+        session_created = False
+        db = external_db
+        if db is None:
+            db = SessionLocal()
+            session_created = True
+
+        lock_acquired = False
+        try:
+            lock_acquired = self.acquire_distributed_lock(db, lock_name=self.PAPER_EOD_SQUAREOFF_JOB_ID)
+            if not lock_acquired:
+                return {"status": "SKIPPED_MULTI_PROCESS_LOCK", "message": "Lock held by another process."}
+
+            from backend.app.services.paper_trading.position_service import SimulatedPositionService
+            from backend.app.services.paper_trading.analytics_service import PaperTradingAnalyticsService
+
+            closed_count = SimulatedPositionService.execute_eod_square_off(db)
+            snap = PaperTradingAnalyticsService.get_portfolio_snapshot(db)
+
+            duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            res = {
+                "status": "SUCCESS",
+                "positions_squared_off": closed_count,
+                "realized_pnl_today": snap.realized_pnl,
+                "total_trades_today": snap.total_trades_today,
+            }
+            self._log_job_execution(
+                db, self.PAPER_EOD_SQUAREOFF_JOB_ID, "Paper EOD Square-Off", "SUCCESS",
+                triggered_by, started_at, duration_ms=duration_ms, items_processed=closed_count, result_summary=res
+            )
+            return res
+        except Exception as exc:
+            app_logger.error("Paper EOD square-off job failed: {}", exc)
+            duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            self._log_job_execution(
+                db, self.PAPER_EOD_SQUAREOFF_JOB_ID, "Paper EOD Square-Off", "FAILED",
+                triggered_by, started_at, duration_ms=duration_ms, error_message=str(exc)
+            )
+            return {"status": "FAILED", "error": str(exc)}
+        finally:
+            if lock_acquired and db is not None:
+                self.release_distributed_lock(db, lock_name=self.PAPER_EOD_SQUAREOFF_JOB_ID)
+            if session_created and db is not None:
+                db.close()
+            lock.release()
+
     # --- Query & Management ---
 
     def list_jobs(self) -> List[Dict[str, Any]]:
@@ -847,6 +1000,8 @@ class AlertSchedulerService:
             {"id": self.EOD_SUMMARY_JOB_ID, "name": "Evening EOD Summary", "type": "Cron", "desc": "15:35 IST (Mon-Fri)"},
             {"id": self.EVENING_PREDICTION_EVAL_JOB_ID, "name": "Prediction Accuracy Evaluation", "type": "Cron", "desc": "16:00 IST (Mon-Fri)"},
             {"id": self.DAILY_HEALTH_REPORT_JOB_ID, "name": "Daily Operations Health Audit", "type": "Cron", "desc": "16:30 IST (Mon-Fri)"},
+            {"id": self.PAPER_STRATEGY_SCAN_JOB_ID, "name": "Paper Strategy Signals & MTM Scan", "type": "Interval", "desc": f"Every {self.interval_seconds}s"},
+            {"id": self.PAPER_EOD_SQUAREOFF_JOB_ID, "name": "Paper Intraday EOD Square-Off", "type": "Cron", "desc": "15:20 IST (Mon-Fri)"},
         ]
 
         result = []

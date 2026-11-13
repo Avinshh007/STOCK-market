@@ -1441,6 +1441,199 @@ class BackendAPIClient:
             pass
         return None
 
+    # --- Phase 11: Paper Trading & Strategy Management ---
+
+    def get_strategies(self, include_archived: bool = False) -> List[Dict[str, Any]]:
+        try:
+            res = requests.get(f"{self.base_url}/paper-trading/strategies", params={"include_archived": include_archived}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def create_strategy(self, data: Dict[str, Any], token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(f"{self.base_url}/paper-trading/strategies", json=data, headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code in (200, 201):
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def update_strategy(self, strategy_id: str, data: Dict[str, Any], token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.put(f"{self.base_url}/paper-trading/strategies/{strategy_id}", json=data, headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def duplicate_strategy(self, strategy_id: str, data: Dict[str, Any], token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(f"{self.base_url}/paper-trading/strategies/{strategy_id}/duplicate", json=data, headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def archive_strategy(self, strategy_id: str, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.delete(f"{self.base_url}/paper-trading/strategies/{strategy_id}", headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_strategy_versions(self, strategy_id: str) -> List[Dict[str, Any]]:
+        try:
+            res = requests.get(f"{self.base_url}/paper-trading/strategies/{strategy_id}/versions", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def get_strategy_signals(
+        self, symbol: Optional[str] = None, strategy_id: Optional[str] = None, limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        try:
+            params: Dict[str, Any] = {"limit": limit}
+            if symbol:
+                params["symbol"] = symbol
+            if strategy_id:
+                params["strategy_id"] = strategy_id
+            res = requests.get(f"{self.base_url}/paper-trading/signals", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def evaluate_signals(self, payload: Dict[str, Any], token: Optional[str] = None) -> List[Dict[str, Any]]:
+        try:
+            res = requests.post(f"{self.base_url}/paper-trading/signals/evaluate", json=payload, headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def get_simulated_orders(
+        self, status: Optional[str] = None, symbol: Optional[str] = None, strategy_id: Optional[str] = None, limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        try:
+            params: Dict[str, Any] = {"limit": limit}
+            if status:
+                params["status"] = status
+            if symbol:
+                params["symbol"] = symbol
+            if strategy_id:
+                params["strategy_id"] = strategy_id
+            res = requests.get(f"{self.base_url}/paper-trading/orders", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def submit_simulated_order(self, data: Dict[str, Any], token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(f"{self.base_url}/paper-trading/orders", json=data, headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code in (200, 201):
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def cancel_simulated_order(self, order_id: str, reason: str = "Operator cancellation", token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.delete(f"{self.base_url}/paper-trading/orders/{order_id}", params={"reason": reason}, headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_simulated_positions(self, symbol: Optional[str] = None, strategy_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        try:
+            params: Dict[str, Any] = {}
+            if symbol:
+                params["symbol"] = symbol
+            if strategy_id:
+                params["strategy_id"] = strategy_id
+            res = requests.get(f"{self.base_url}/paper-trading/positions", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def close_simulated_position(self, position_id: str, data: Dict[str, Any], token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(f"{self.base_url}/paper-trading/positions/{position_id}/close", json=data, headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def square_off_all_positions(self, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(f"{self.base_url}/paper-trading/positions/square-off", headers=self._auth_headers(token), timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_simulated_trades(self, strategy_id: Optional[str] = None, symbol: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        try:
+            params: Dict[str, Any] = {"limit": limit}
+            if strategy_id:
+                params["strategy_id"] = strategy_id
+            if symbol:
+                params["symbol"] = symbol
+            res = requests.get(f"{self.base_url}/paper-trading/trades", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def get_paper_portfolio_snapshot(self) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.get(f"{self.base_url}/paper-trading/portfolio", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def get_strategy_performance(self, strategy_id: str, as_of_date: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        try:
+            params: Dict[str, Any] = {}
+            if as_of_date:
+                params["as_of_date"] = as_of_date
+            res = requests.get(f"{self.base_url}/paper-trading/performance/{strategy_id}", params=params, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def compare_strategies(self, strategy_ids: List[str]) -> Optional[Dict[str, Any]]:
+        try:
+            res = requests.post(f"{self.base_url}/paper-trading/compare", json={"strategy_ids": strategy_ids}, timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()

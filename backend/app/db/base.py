@@ -54,6 +54,18 @@ from backend.app.models.operations import (
     TradingJournalEntry,
     SchedulerJobExecutionLog,
 )
+from backend.app.models.paper_trading import (
+    Strategy,
+    StrategyVersion,
+    StrategySignal,
+    SimulatedOrder,
+    SimulatedOrderEvent,
+    SimulatedFill,
+    SimulatedPosition,
+    SimulatedTrade,
+    PortfolioSnapshot,
+    StrategyPerformanceSnapshot,
+)
 
 __all__ = [
     "Base",
@@ -104,4 +116,14 @@ __all__ = [
     "DailyMarketReport",
     "TradingJournalEntry",
     "SchedulerJobExecutionLog",
+    "Strategy",
+    "StrategyVersion",
+    "StrategySignal",
+    "SimulatedOrder",
+    "SimulatedOrderEvent",
+    "SimulatedFill",
+    "SimulatedPosition",
+    "SimulatedTrade",
+    "PortfolioSnapshot",
+    "StrategyPerformanceSnapshot",
 ]

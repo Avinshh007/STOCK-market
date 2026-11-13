@@ -22,6 +22,7 @@ from backend.app.api.v1.endpoints import (
     safety,
     operator_auth,
     operations,
+    paper_trading,
 )
 
 api_router = APIRouter()
@@ -45,3 +46,4 @@ api_router.include_router(risk.router)
 api_router.include_router(safety.router)
 api_router.include_router(operator_auth.router)
 api_router.include_router(operations.router)
+api_router.include_router(paper_trading.router, prefix="/paper-trading", tags=["Paper Trading & Strategies"])

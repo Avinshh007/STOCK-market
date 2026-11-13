@@ -234,7 +234,7 @@ class RiskService:
 
             # Query feed status & freshness
             quality = DataQualityService.get_summary(db=db, instrument_key="NSE_INDEX|Nifty 50")
-            feed_connected = getattr(simulated_feed, "is_running", True)
+            feed_connected = getattr(simulated_feed, "is_running", False) or (quality.freshness_status != "STALE")
             is_stale = quality.freshness_status == "STALE"
 
             now = datetime.now(timezone.utc)
@@ -401,6 +401,26 @@ class RiskService:
             remaining_daily_loss_allowance=round(rem_allowance, 2),
             updated_at=usage.updated_at,
         )
+
+    @classmethod
+    def reset_daily_usage(cls, db: Session, session_date: Optional[str] = None) -> RiskLimitUsageResponse:
+        """Resets daily usage counters for new session initialization or maintenance."""
+        with cls._risk_lock:
+            usage = cls.get_or_create_daily_usage(db, session_date=session_date)
+            usage.current_open_positions_count = 0
+            usage.current_total_exposure = 0.0
+            usage.simulated_realized_pnl = 0.0
+            usage.simulated_unrealized_pnl = 0.0
+            usage.total_trades_count = 0
+            usage.losing_trades_count = 0
+            usage.consecutive_losses = 0
+            usage.is_loss_limit_reached = False
+            usage.is_lockout_active = False
+            usage.lockout_until = None
+            usage.updated_at = datetime.now(timezone.utc)
+            db.commit()
+            db.refresh(usage)
+            return cls.get_limits_usage(db)
 
     @classmethod
     def get_safety_status(cls, db: Session) -> SafetyControlStatusResponse:
