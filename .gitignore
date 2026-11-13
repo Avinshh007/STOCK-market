@@ -37,6 +37,11 @@ venv/
 data/*.db
 data/*.sqlite
 data/*.sqlite3
+data/*.db-wal
+data/*.db-shm
+backups/*.db
+backups/*.sqlite
+backups/*.sqlite3
 
 # Logs
 logs/

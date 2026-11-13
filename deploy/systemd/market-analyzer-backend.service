@@ -1,0 +1,24 @@
+[Unit]
+Description=Market Analyzer FastAPI Backend Service
+After=network.target
+
+[Service]
+Type=simple
+User=analyzer
+Group=analyzer
+WorkingDirectory=/opt/market_analyzer
+EnvironmentFile=/opt/market_analyzer/.env.production
+ExecStart=/opt/market_analyzer/.venv/bin/python /opt/market_analyzer/scripts/run_backend.py
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/market_analyzer/logs/backend_systemd.log
+StandardError=append:/opt/market_analyzer/logs/backend_systemd_err.log
+LimitNOFILE=65536
+
+# Security sandbox
+ProtectSystem=full
+ProtectHome=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

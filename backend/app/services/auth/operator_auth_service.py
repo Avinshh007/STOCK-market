@@ -7,8 +7,10 @@ and immutable operator audit verification.
 import hashlib
 import hmac
 import secrets
+import threading
+import time
 from datetime import datetime, timezone, timedelta
-from typing import Optional, Tuple
+from typing import Optional, Tuple, Dict, List
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
@@ -21,6 +23,55 @@ class OperatorAuthService:
     """Manages local operator accounts, authentication, and session lifecycles."""
 
     PBKDF2_ITERATIONS = 100_000
+    _failed_attempts: Dict[str, List[float]] = {}
+    _rate_limit_lock = threading.Lock()
+
+    @classmethod
+    def check_rate_limit(cls, identifier: str) -> Tuple[bool, int]:
+        """
+        Checks whether identifier (username or client IP) has exceeded login rate limits.
+        Returns (is_allowed, retry_after_seconds).
+        """
+        window = settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS
+        max_attempts = settings.RATE_LIMIT_LOGIN_MAX_ATTEMPTS
+        now = time.time()
+        cutoff = now - window
+
+        with cls._rate_limit_lock:
+            attempts = [t for t in cls._failed_attempts.get(identifier, []) if t > cutoff]
+            cls._failed_attempts[identifier] = attempts
+
+            if len(attempts) >= max_attempts:
+                oldest_in_window = min(attempts)
+                retry_after = max(1, int(oldest_in_window + window - now))
+                return False, retry_after
+
+            return True, 0
+
+    @classmethod
+    def record_failed_attempt(cls, identifier: str) -> None:
+        """Records a failed login attempt for the given identifier."""
+        now = time.time()
+        window = settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS
+        cutoff = now - window
+
+        with cls._rate_limit_lock:
+            attempts = [t for t in cls._failed_attempts.get(identifier, []) if t > cutoff]
+            attempts.append(now)
+            cls._failed_attempts[identifier] = attempts
+
+    @classmethod
+    def reset_failed_attempts(cls, identifier: str) -> None:
+        """Resets failed login attempts upon successful authentication."""
+        with cls._rate_limit_lock:
+            if identifier in cls._failed_attempts:
+                del cls._failed_attempts[identifier]
+
+    @classmethod
+    def clear_all_rate_limits(cls) -> None:
+        """Utility for test suites to reset rate limit state."""
+        with cls._rate_limit_lock:
+            cls._failed_attempts.clear()
 
     @classmethod
     def hash_password(cls, password: str, salt: Optional[str] = None) -> Tuple[str, str]:

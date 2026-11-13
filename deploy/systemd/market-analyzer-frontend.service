@@ -1,0 +1,25 @@
+[Unit]
+Description=Market Analyzer Streamlit Frontend Service
+After=network.target market-analyzer-backend.service
+Wants=market-analyzer-backend.service
+
+[Service]
+Type=simple
+User=analyzer
+Group=analyzer
+WorkingDirectory=/opt/market_analyzer
+EnvironmentFile=/opt/market_analyzer/.env.production
+ExecStart=/opt/market_analyzer/.venv/bin/python /opt/market_analyzer/scripts/run_frontend.py
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/market_analyzer/logs/frontend_systemd.log
+StandardError=append:/opt/market_analyzer/logs/frontend_systemd_err.log
+LimitNOFILE=65536
+
+# Security sandbox
+ProtectSystem=full
+ProtectHome=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

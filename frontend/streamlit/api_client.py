@@ -1643,6 +1643,78 @@ class BackendAPIClient:
             pass
         return None
 
+    # --- Phase 12A Production Readiness & Observability ---
+
+    def get_monitoring_dashboard(self) -> Optional[Dict[str, Any]]:
+        """Queries the 14-dimension operational monitoring and observability dashboard."""
+        try:
+            res = requests.get(f"{self.base_url}/operations/monitoring-dashboard", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def create_database_backup(self, label: Optional[str] = None, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Creates an atomic SQLite database backup."""
+        headers = {}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        try:
+            res = requests.post(
+                f"{self.base_url}/operations/backup/create",
+                json={"label": label} if label else {},
+                headers=headers,
+                timeout=self.timeout,
+            )
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def list_database_backups(self) -> List[Dict[str, Any]]:
+        """Retrieves list of all available database backups."""
+        try:
+            res = requests.get(f"{self.base_url}/operations/backup/list", timeout=self.timeout)
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return []
+
+    def verify_database_backup(self, backup_filename: str) -> Optional[Dict[str, Any]]:
+        """Verifies integrity and SHA-256 hash of a backup file."""
+        try:
+            res = requests.post(
+                f"{self.base_url}/operations/backup/verify",
+                json={"backup_filename": backup_filename},
+                timeout=self.timeout,
+            )
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
+    def restore_database_backup(self, backup_filename: str, token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Restores database from a verified backup (requires ADMIN role)."""
+        headers = {}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        try:
+            res = requests.post(
+                f"{self.base_url}/operations/backup/restore",
+                json={"backup_filename": backup_filename},
+                headers=headers,
+                timeout=self.timeout,
+            )
+            if res.status_code == 200:
+                return res.json()
+        except Exception:
+            pass
+        return None
+
 
 # Singleton client instance
 api_client = BackendAPIClient()

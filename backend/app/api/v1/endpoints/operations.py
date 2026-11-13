@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
 from backend.app.core.database import get_db
-from backend.app.core.security import get_current_operator
+from backend.app.core.security import get_current_operator, require_operator_role
 from backend.app.models.operator import OperatorUser
 from backend.app.models.operations import (
     DailyMarketReport,
@@ -30,6 +30,11 @@ from backend.app.schemas.operations import (
     TradingJournalEntryResponse,
     TradingJournalSummary,
     OperationsHealthSummary,
+    BackupCreateRequest,
+    BackupVerifyRequest,
+    BackupRestoreRequest,
+    BackupItemResponse,
+    MonitoringDashboardResponse,
 )
 from backend.app.services.operations.morning_prep_service import MorningPrepService
 from backend.app.services.operations.eod_summary_service import EODSummaryService
@@ -38,6 +43,7 @@ from backend.app.services.operations.prediction_tracker_service import Predictio
 from backend.app.services.operations.journal_service import TradingJournalService
 from backend.app.services.operations.operations_health_service import OperationsHealthService
 from backend.app.services.alerts.alert_scheduler_service import alert_scheduler
+from backend.app.services.backup_service import DatabaseBackupService
 
 router = APIRouter(prefix="/operations", tags=["Module 17 & 18 - Operations & Daily Intelligence"])
 
@@ -371,3 +377,95 @@ def update_journal_entry(
 )
 def get_operations_system_health(db: Session = Depends(get_db)):
     return OperationsHealthService.audit_system_health(db=db)
+
+
+# --- Phase 12A Operational Monitoring & Observability Dashboard ---
+
+@router.get(
+    "/monitoring-dashboard",
+    response_model=MonitoringDashboardResponse,
+    summary="Get Comprehensive Operational Monitoring & Observability Dashboard",
+    description="Aggregates 14 dimensions: backend, frontend, database, scheduler, websockets, feeds, instruments, news, errors, disk, backups, simulated positions, and safety controls.",
+)
+def get_operational_monitoring_dashboard(db: Session = Depends(get_db)) -> MonitoringDashboardResponse:
+    return OperationsHealthService.get_operational_monitoring_dashboard(db=db)
+
+
+# --- Phase 12A Database Backup & Disaster Recovery ---
+
+@router.post(
+    "/backup/create",
+    summary="Create Atomic SQLite Database Backup",
+    description="Generates an atomic online snapshot with PRAGMA integrity verification and SHA-256 checksum.",
+)
+def create_database_backup(
+    payload: Optional[BackupCreateRequest] = None,
+    current_op: OperatorUser = Depends(get_current_operator),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    label = payload.label if payload else None
+    try:
+        return DatabaseBackupService.create_backup(
+            db=db,
+            label=label,
+            operator_username=current_op.username,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to create database backup: {exc}",
+        )
+
+
+@router.get(
+    "/backup/list",
+    response_model=List[BackupItemResponse],
+    summary="List Database Backups",
+    description="Lists all available backups with timestamps and file sizes.",
+)
+def list_database_backups() -> List[BackupItemResponse]:
+    backups = DatabaseBackupService.list_backups()
+    return [BackupItemResponse(**b) for b in backups]
+
+
+@router.post(
+    "/backup/verify",
+    summary="Verify Backup Integrity",
+    description="Performs PRAGMA integrity_check and SHA-256 checksum on specified backup file.",
+)
+def verify_backup_integrity(payload: BackupVerifyRequest) -> Dict[str, Any]:
+    res = DatabaseBackupService.verify_backup_integrity(payload.backup_filename)
+    if res.get("status") == "not_found":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=res.get("detail", "Backup file not found."),
+        )
+    return res
+
+
+@router.post(
+    "/backup/restore",
+    summary="Restore Database from Backup",
+    description="Restores database from specified backup. Restricted to ADMIN operator role.",
+)
+def restore_database_backup(
+    payload: BackupRestoreRequest,
+    current_admin: OperatorUser = Depends(require_operator_role(["ADMIN"])),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    try:
+        return DatabaseBackupService.restore_backup(
+            backup_filename=payload.backup_filename,
+            db=db,
+            operator_username=current_admin.username,
+        )
+    except FileNotFoundError as fnf:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(fnf),
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Database restore failed: {exc}",
+        )

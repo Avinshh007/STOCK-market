@@ -47,6 +47,7 @@ class AlertSchedulerService:
     DAILY_HEALTH_REPORT_JOB_ID = "daily_health_report_job"
     PAPER_STRATEGY_SCAN_JOB_ID = "paper_strategy_scan_job"
     PAPER_EOD_SQUAREOFF_JOB_ID = "paper_eod_squareoff_job"
+    DATABASE_BACKUP_JOB_ID = "database_backup_job"
 
     def __init__(self, interval_seconds: int = 60):
         self.interval_seconds = interval_seconds
@@ -64,6 +65,7 @@ class AlertSchedulerService:
             self.DAILY_HEALTH_REPORT_JOB_ID: threading.Lock(),
             self.PAPER_STRATEGY_SCAN_JOB_ID: threading.Lock(),
             self.PAPER_EOD_SQUAREOFF_JOB_ID: threading.Lock(),
+            self.DATABASE_BACKUP_JOB_ID: threading.Lock(),
         }
         self.calendar_provider = NSEExpiryCalendarProvider()
 
@@ -337,12 +339,24 @@ class AlertSchedulerService:
                     coalesce=True,
                 )
 
+            # 10. Automated Database Backup Job (17:00 IST on trading days)
+            if not self._scheduler.get_job(self.DATABASE_BACKUP_JOB_ID):
+                self._scheduler.add_job(
+                    func=lambda: self._run_database_backup(force=False, triggered_by="SCHEDULED"),
+                    trigger=CronTrigger(day_of_week="mon-fri", hour=17, minute=0, timezone=KOLKATA_TZ),
+                    id=self.DATABASE_BACKUP_JOB_ID,
+                    name="Automated Database Backup & Integrity Check",
+                    replace_existing=True,
+                    max_instances=1,
+                    coalesce=True,
+                )
+
             if not self._scheduler.running:
                 self._scheduler.start()
 
             self.is_running = True
             self.is_paused = False
-            app_logger.info("AlertSchedulerService started successfully with 9 operational jobs.")
+            app_logger.info("AlertSchedulerService started successfully with 10 operational jobs.")
 
     def shutdown_scheduler(self) -> None:
         """Gracefully shuts down the background scheduler."""
@@ -1005,6 +1019,57 @@ class AlertSchedulerService:
                 db.close()
             lock.release()
 
+    def _run_database_backup(
+        self, force: bool = False, external_db: Optional[Any] = None, triggered_by: str = "SCHEDULED"
+    ) -> Dict[str, Any]:
+        """Job: Automated Database Backup & Integrity Check (17:00 IST)."""
+        lock = self._job_locks[self.DATABASE_BACKUP_JOB_ID]
+        if not lock.acquire(blocking=False):
+            return {"status": "SKIPPED_OVERLAPPING", "message": "Database backup already running."}
+
+        start_time = time.perf_counter()
+        started_at = datetime.now(timezone.utc)
+
+        session_created = False
+        db = external_db
+        if db is None:
+            db = SessionLocal()
+            session_created = True
+
+        lock_acquired = False
+        try:
+            lock_acquired = self.acquire_distributed_lock(db, lock_name=self.DATABASE_BACKUP_JOB_ID)
+            if not lock_acquired:
+                return {"status": "SKIPPED_MULTI_PROCESS_LOCK", "message": "Lock held by another process."}
+
+            from backend.app.services.backup_service import DatabaseBackupService
+            res = DatabaseBackupService.create_backup(
+                db=db,
+                label="scheduled",
+                operator_username=f"SCHEDULER:{triggered_by}",
+            )
+
+            duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            self._log_job_execution(
+                db, self.DATABASE_BACKUP_JOB_ID, "Database Backup", "SUCCESS",
+                triggered_by, started_at, duration_ms=duration_ms, items_processed=1, result_summary=res
+            )
+            return res
+        except Exception as exc:
+            app_logger.error("Automated database backup job failed: {}", exc)
+            duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            self._log_job_execution(
+                db, self.DATABASE_BACKUP_JOB_ID, "Database Backup", "FAILED",
+                triggered_by, started_at, duration_ms=duration_ms, error_message=str(exc)
+            )
+            return {"status": "FAILED", "error": str(exc)}
+        finally:
+            if lock_acquired and db is not None:
+                self.release_distributed_lock(db, lock_name=self.DATABASE_BACKUP_JOB_ID)
+            if session_created and db is not None:
+                db.close()
+            lock.release()
+
     # --- Query & Management ---
 
     def list_jobs(self) -> List[Dict[str, Any]]:
@@ -1019,6 +1084,7 @@ class AlertSchedulerService:
             {"id": self.DAILY_HEALTH_REPORT_JOB_ID, "name": "Daily Operations Health Audit", "type": "Cron", "desc": "16:30 IST (Mon-Fri)"},
             {"id": self.PAPER_STRATEGY_SCAN_JOB_ID, "name": "Paper Strategy Signals & MTM Scan", "type": "Interval", "desc": f"Every {self.interval_seconds}s"},
             {"id": self.PAPER_EOD_SQUAREOFF_JOB_ID, "name": "Paper Intraday EOD Square-Off", "type": "Cron", "desc": "15:20 IST (Mon-Fri)"},
+            {"id": self.DATABASE_BACKUP_JOB_ID, "name": "Automated Database Backup & Integrity Check", "type": "Cron", "desc": "17:00 IST (Mon-Fri)"},
         ]
 
         result = []

@@ -1,0 +1,60 @@
+version: "3.9"
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: market_analyzer_backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - BACKEND_HOST=0.0.0.0
+      - BACKEND_PORT=8000
+      - FRONTEND_PORT=8501
+      - FRONTEND_API_BASE_URL=http://backend:8000
+      - FRONTEND_WS_BASE_URL=ws://backend:8000/api/v1/market/ws
+      - DATABASE_URL=sqlite:////app/data/market_analyzer.db
+      - SQLITE_WAL_MODE=true
+      - SQLITE_BUSY_TIMEOUT_MS=5000
+      - SECRET_KEY=${SECRET_KEY:-prod-secret-key-market-analyzer-2026-secure-32chars}
+      - OPERATOR_ADMIN_USERNAME=${OPERATOR_ADMIN_USERNAME:-admin}
+      - OPERATOR_ADMIN_PASSWORD=${OPERATOR_ADMIN_PASSWORD:-MarketAnalyzerProd2026!Strong}
+      - ALLOWED_ORIGINS=["http://localhost:8501","http://127.0.0.1:8501","http://frontend:8501"]
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./backups:/app/backups
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: market_analyzer_frontend
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    environment:
+      - BACKEND_API_BASE_URL=http://backend:8000/api/v1
+      - BACKEND_WS_URL=ws://backend:8000/api/v1/market/ws
+      - REQUEST_TIMEOUT_SECONDS=10
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8501/_stcore/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

@@ -2,7 +2,7 @@
 REST API endpoints for Operator Authentication & Authorization (Module 16 & System Security).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Header, status
+from fastapi import APIRouter, Depends, HTTPException, Header, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -29,15 +29,31 @@ router = APIRouter(prefix="/auth/operator", tags=["System Security - Operator Au
 )
 def login(
     payload: OperatorLoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> OperatorLoginResponse:
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    rate_limit_key = f"{client_ip}:{payload.username.strip()}"
+
+    is_allowed, retry_after = OperatorAuthService.check_rate_limit(rate_limit_key)
+    if not is_allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many failed login attempts. Please wait {retry_after} seconds before retrying.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     op = OperatorAuthService.authenticate(db, username=payload.username, password=payload.password)
     if not op:
+        OperatorAuthService.record_failed_attempt(rate_limit_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # Successful login: reset rate limit tracking
+    OperatorAuthService.reset_failed_attempts(rate_limit_key)
 
     session = OperatorAuthService.create_session(db, operator=op)
     return OperatorLoginResponse(

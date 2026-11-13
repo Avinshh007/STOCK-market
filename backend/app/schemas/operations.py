@@ -181,3 +181,49 @@ class OperationsHealthSummary(BaseModel):
     recent_job_failures: int
     alerts_today: int
     warnings: List[str] = Field(default_factory=list)
+
+
+# --- Database Backup & Restore (Phase 12A) ---
+
+class BackupCreateRequest(BaseModel):
+    label: Optional[str] = Field(default=None, description="Optional descriptive label for the backup")
+
+
+class BackupVerifyRequest(BaseModel):
+    backup_filename: str = Field(..., description="Filename of the backup to verify")
+
+
+class BackupRestoreRequest(BaseModel):
+    backup_filename: str = Field(..., description="Filename of the backup to restore")
+
+
+class BackupItemResponse(BaseModel):
+    filename: str
+    file_path: str
+    size_bytes: int
+    size_mb: float
+    created_at: str
+
+
+# --- Operational Monitoring & Observability Dashboard (Phase 12A) ---
+
+class MonitoringDashboardResponse(BaseModel):
+    timestamp: datetime
+    overall_status: str  # OPERATIONAL, DEGRADED, CRITICAL
+    backend: Dict[str, Any]
+    frontend: Dict[str, Any]
+    database: Dict[str, Any]
+    scheduler: Dict[str, Any]
+    websocket: Dict[str, Any]
+    data_freshness: Dict[str, Any]
+    instrument_master: Dict[str, Any]
+    news_intelligence: Dict[str, Any]
+    failed_jobs_24h: int
+    recent_failed_jobs: List[Dict[str, Any]] = Field(default_factory=list)
+    api_errors_24h: int
+    host_disk_usage: Dict[str, Any]
+    database_backups: Dict[str, Any]
+    active_simulated_positions: int
+    simulated_open_exposure: float
+    risk_and_safety: Dict[str, Any]
+    warnings: List[str] = Field(default_factory=list)

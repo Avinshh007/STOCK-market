@@ -1013,7 +1013,7 @@ def probe():
         print(f"  -> Performance Analytics OK: Strategy={perf_data['strategy_id']}, Sample Guardrail={perf_data['sample_warning']} (Trades={perf_data['total_trades']})")
 
         # 76. Multi-Strategy Comparison under ESTIMATED_NSE_v2
-        print("[81/81] Testing Multi-Strategy Comparison (POST /paper-trading/compare)...")
+        print("[81/85] Testing Multi-Strategy Comparison (POST /paper-trading/compare)...")
         res_cmp = requests.post(
             "http://127.0.0.1:8000/api/v1/paper-trading/compare",
             json={"strategy_ids": ["MOMENTUM_CPR_BREAKOUT", "MEAN_REVERSION_WALL_FADE", "VWAP_TREND_PULLBACK"]},
@@ -1026,7 +1026,58 @@ def probe():
         assert len(cmp_data["strategies"]) == 3
         print(f"  -> Strategy Comparison OK: {len(cmp_data['strategies'])} strategies evaluated under {cmp_data['cost_model']}")
 
-        print("\nAll 81 live probe checkpoints succeeded with 100% pass rate!")
+        # 77. Phase 12A Operational Monitoring & Observability Dashboard (14 Dimensions)
+        print("[82/85] Testing 14-Dimension Monitoring Dashboard (GET /operations/monitoring-dashboard)...")
+        res_dash = requests.get("http://127.0.0.1:8000/api/v1/operations/monitoring-dashboard", timeout=5)
+        assert res_dash.status_code == 200
+        dash_data = res_dash.json()
+        assert dash_data["overall_status"] in ["OPERATIONAL", "DEGRADED", "CRITICAL"]
+        assert dash_data["database"]["journal_mode"] == "WAL"
+        assert dash_data["database"]["busy_timeout_ms"] == 5000
+        assert dash_data["host_disk_usage"]["total_gb"] > 0
+        assert dash_data["scheduler"]["registered_jobs_count"] >= 10
+        print(f"  -> Monitoring Dashboard OK: Status={dash_data['overall_status']}, WAL Mode={dash_data['database']['journal_mode']}, Disk Free={dash_data['host_disk_usage']['free_gb']} GB, Jobs={dash_data['scheduler']['registered_jobs_count']}")
+
+        # 78. Phase 12A Create Atomic Online Database Backup
+        print("[83/85] Testing Atomic Online Database Backup Creation (POST /operations/backup/create)...")
+        res_b_create = requests.post(
+            "http://127.0.0.1:8000/api/v1/operations/backup/create",
+            json={"label": "probe_test"},
+            headers=auth_headers,
+            timeout=10,
+        )
+        assert res_b_create.status_code == 200
+        b_create_data = res_b_create.json()
+        assert b_create_data["status"] == "success"
+        assert b_create_data["integrity_check"] == "ok"
+        assert len(b_create_data["sha256"]) == 64
+        probe_backup_file = b_create_data["backup_filename"]
+        print(f"  -> Database Backup OK: File={probe_backup_file}, Size={b_create_data['size_mb']} MB, SHA256={b_create_data['sha256'][:16]}..., Integrity={b_create_data['integrity_check']}")
+
+        # 79. Phase 12A List Database Backups
+        print("[84/85] Testing List Database Backups (GET /operations/backup/list)...")
+        res_b_list = requests.get("http://127.0.0.1:8000/api/v1/operations/backup/list", timeout=5)
+        assert res_b_list.status_code == 200
+        backups_inventory = res_b_list.json()
+        assert len(backups_inventory) >= 1
+        assert any(b["filename"] == probe_backup_file for b in backups_inventory)
+        print(f"  -> Backup Inventory OK: {len(backups_inventory)} backups indexed on disk")
+
+        # 80. Phase 12A Verify Backup Integrity
+        print("[85/85] Testing Verify Backup Integrity (POST /operations/backup/verify)...")
+        res_b_verify = requests.post(
+            "http://127.0.0.1:8000/api/v1/operations/backup/verify",
+            json={"backup_filename": probe_backup_file},
+            timeout=5,
+        )
+        assert res_b_verify.status_code == 200
+        b_verify_data = res_b_verify.json()
+        assert b_verify_data["status"] == "verified"
+        assert b_verify_data["is_healthy"] is True
+        assert b_verify_data["integrity_check"] == "ok"
+        print(f"  -> Backup Verification OK: PRAGMA integrity_check={b_verify_data['integrity_check']}, SHA256 match confirmed")
+
+        print("\nAll 85 live probe checkpoints succeeded with 100% pass rate!")
     finally:
         print("Shutting down probe server...")
         proc.terminate()
