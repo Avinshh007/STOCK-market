@@ -394,38 +394,44 @@ def test_scheduler_job_failure_auditing():
     """
     Verifies that a job failure is recorded in SchedulerJobExecutionLog,
     error details are stored, and system health status reflects DEGRADED.
+    Cleans up test records so test data never contaminates the operational database.
     """
     with SessionLocal() as db:
-        job_id = "diagnostic_failing_job"
+        job_id = f"test_fail_audit_{secrets.token_hex(4)}"
         now_utc = datetime.now(timezone.utc)
 
-        # Log a failed execution
-        alert_scheduler._log_job_execution(
-            db=db,
-            job_id=job_id,
-            job_name="Diagnostic Failure Test",
-            status="FAILED",
-            triggered_by="TEST",
-            started_at=now_utc - timedelta(seconds=5),
-            duration_ms=5000.0,
-            error_message="Simulated downstream timeout exception",
-        )
+        try:
+            # Log a failed operational execution
+            alert_scheduler._log_job_execution(
+                db=db,
+                job_id=job_id,
+                job_name="Diagnostic Failure Test",
+                status="FAILED",
+                triggered_by="SCHEDULER",
+                started_at=now_utc - timedelta(seconds=5),
+                duration_ms=5000.0,
+                error_message="Simulated downstream timeout exception",
+            )
 
-        # Query execution log
-        log_entry = (
-            db.query(SchedulerJobExecutionLog)
-            .filter(SchedulerJobExecutionLog.job_id == job_id)
-            .order_by(SchedulerJobExecutionLog.started_at.desc())
-            .first()
-        )
-        assert log_entry is not None
-        assert log_entry.status == "FAILED"
-        assert "Simulated downstream timeout" in log_entry.error_message
+            # Query execution log
+            log_entry = (
+                db.query(SchedulerJobExecutionLog)
+                .filter(SchedulerJobExecutionLog.job_id == job_id)
+                .order_by(SchedulerJobExecutionLog.started_at.desc())
+                .first()
+            )
+            assert log_entry is not None
+            assert log_entry.status == "FAILED"
+            assert "Simulated downstream timeout" in log_entry.error_message
 
-        # Verify Monitoring Dashboard reports the failure
-        dash = OperationsHealthService.get_operational_monitoring_dashboard(db)
-        assert dash.failed_jobs_24h >= 1
-        assert any(j["job_id"] == job_id for j in dash.recent_failed_jobs)
+            # Verify Monitoring Dashboard reports the failure
+            dash = OperationsHealthService.get_operational_monitoring_dashboard(db)
+            assert dash.failed_jobs_24h >= 1
+            assert any(j["job_id"] == job_id for j in dash.recent_failed_jobs)
+        finally:
+            # Clean up test execution record immediately
+            db.query(SchedulerJobExecutionLog).filter(SchedulerJobExecutionLog.job_id == job_id).delete()
+            db.commit()
 
 
 # =========================================================================

@@ -282,9 +282,9 @@ def test_stale_data_position_safety_status_and_alert(db_session: Session):
     res = SimulatedPositionService.update_open_positions_mtm(db_session)
     assert res["positions_closed"] == 0
 
-    # Verify safety status was updated to STALE_DATA_SUSPENDED
+    # Verify safety status was updated to STALE_DATA_PROTECTED / STALE_DATA_SUSPENDED
     db_session.refresh(pos)
-    assert pos.safety_status == "STALE_DATA_SUSPENDED"
+    assert pos.safety_status in ("STALE_DATA_SUSPENDED", "STALE_DATA_PROTECTED")
     assert pos.mtm_status == "STALE"
     assert pos.last_valid_market_price == 24500.0
     assert pos.last_valid_price_timestamp is not None

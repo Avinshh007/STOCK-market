@@ -148,7 +148,7 @@ def verify_concurrent_backup_and_non_destructive_restore():
 # 2. EMERGENCY ROLLBACK ON FAILED RESTORE
 # =========================================================================
 def verify_restore_rollback_on_corrupt_file():
-    print("\n--- 2. Verifying Emergency Pre-Restore Rollback on Corrupt Restore ---")
+    print("\n--- 2. Verifying Emergency Pre-Restore Rollback on Mid-Operation Failure ---")
     temp_dir = PROJECT_ROOT / "data" / f"test_rollback_{secrets.token_hex(4)}"
     temp_dir.mkdir(parents=True, exist_ok=True)
     orig_backup_dir = settings.BACKUP_DIR
@@ -157,38 +157,61 @@ def verify_restore_rollback_on_corrupt_file():
     try:
         source_db = temp_dir / "active_test.db"
         conn = sqlite3.connect(str(source_db))
-        conn.execute("CREATE TABLE accounts (id INT PRIMARY KEY, balance REAL);")
-        conn.execute("INSERT INTO accounts VALUES (1, 5500.0);")
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("CREATE TABLE accounts (id INT PRIMARY KEY, balance REAL, owner TEXT);")
+        conn.execute("INSERT INTO accounts VALUES (1, 5500.0, 'PRIMARY_OPERATOR');")
         conn.commit()
         conn.close()
 
-        corrupt_backup = temp_dir / "backup_market_analyzer_corrupt.db"
-        with open(corrupt_backup, "wb") as f:
-            f.write(b"CORRUPTED_SQLITE_HEADER_DATA_BYTES")
+        # Valid backup file with different balance (9999.0)
+        valid_backup = temp_dir / "backup_market_analyzer_valid.db"
+        conn2 = sqlite3.connect(str(valid_backup))
+        conn2.execute("PRAGMA journal_mode=WAL;")
+        conn2.execute("CREATE TABLE accounts (id INT PRIMARY KEY, balance REAL, owner TEXT);")
+        conn2.execute("INSERT INTO accounts VALUES (1, 9999.0, 'BACKUP_OPERATOR');")
+        conn2.commit()
+        conn2.close()
 
-        corrupt_rejected = False
+        # Monkeypatch check_sqlite_integrity on destination to inject failure AFTER pre-restore snapshot & copy
+        orig_check = DatabaseBackupService.check_sqlite_integrity
+        call_count = 0
+        def failing_check(path: Path):
+            nonlocal call_count
+            call_count += 1
+            if path == valid_backup:
+                return orig_check(path)
+            if call_count == 2:
+                return False, "Simulated mid-operation post-copy corruption"
+            return orig_check(path)
+
+        DatabaseBackupService.check_sqlite_integrity = failing_check
+
+        rolled_back = False
         try:
             DatabaseBackupService.restore_backup(
-                backup_filename=corrupt_backup.name,
+                backup_filename=valid_backup.name,
                 target_path=source_db,
             )
-        except (ValueError, RuntimeError) as e:
-            corrupt_rejected = True
-            print(f"  Corrupt backup safely rejected before destructive overwrite: {e}")
+        except RuntimeError as e:
+            rolled_back = True
+            print(f"  Expected mid-operation restore failure caught: {e}")
+        finally:
+            DatabaseBackupService.check_sqlite_integrity = orig_check
 
-        assert corrupt_rejected, "Restore should have failed on corrupt backup"
+        assert rolled_back, "Restore should have failed and triggered emergency rollback"
 
-        # Verify active database was untouched and original 5500.0 balance preserved
+        # Verify active database was safely rolled back to original 5500.0 balance (NOT 9999.0)
         conn = sqlite3.connect(str(source_db))
-        bal = conn.execute("SELECT balance FROM accounts WHERE id = 1;").fetchone()[0]
+        row = conn.execute("SELECT balance, owner FROM accounts WHERE id = 1;").fetchone()
         conn.close()
-        assert bal == 5500.0, f"Database balance was altered: {bal}"
-        print(f"  Integrity verified: original active database completely preserved (balance={bal})")
+        assert row[0] == 5500.0, f"Database balance was not rolled back: {row[0]}"
+        assert row[1] == "PRIMARY_OPERATOR", f"Database owner was altered: {row[1]}"
+        print(f"  Rollback verified: original data completely recovered (balance={row[0]}, owner={row[1]})")
 
         log_section(
             "Emergency Restore Rollback & Sidecar Cleanup",
             True,
-            {"corrupt_rejected_safely": True, "preserved_balance": bal},
+            {"expected_error_caught": True, "rollback_balance": row[0], "owner": row[1]},
         )
     finally:
         settings.BACKUP_DIR = orig_backup_dir
@@ -372,21 +395,25 @@ def verify_scheduler_reliability():
 
         # Audit failure log
         job_id = f"job_diag_{secrets.token_hex(4)}"
-        alert_scheduler._log_job_execution(
-            db=db,
-            job_id=job_id,
-            job_name="Audit Failure Simulation",
-            status="FAILED",
-            triggered_by="DIAGNOSTIC",
-            started_at=datetime.now(timezone.utc) - timedelta(seconds=2),
-            duration_ms=2000.0,
-            error_message="Simulated connection timeout during live test",
-        )
-        dash = OperationsHealthService.get_operational_monitoring_dashboard(db)
-        assert any(j["job_id"] == job_id for j in dash.recent_failed_jobs)
+        try:
+            alert_scheduler._log_job_execution(
+                db=db,
+                job_id=job_id,
+                job_name="Audit Failure Simulation",
+                status="FAILED",
+                triggered_by="SCHEDULER",
+                started_at=datetime.now(timezone.utc) - timedelta(seconds=2),
+                duration_ms=2000.0,
+                error_message="Simulated connection timeout during live test",
+            )
+            dash = OperationsHealthService.get_operational_monitoring_dashboard(db)
+            assert any(j["job_id"] == job_id for j in dash.recent_failed_jobs)
+        finally:
+            db.query(SchedulerJobExecutionLog).filter(SchedulerJobExecutionLog.job_id == job_id).delete()
+            db.commit()
 
         print(f"  Distributed lock contention & expired lease recovery verified")
-        print(f"  Scheduler failure audit logged & reflected in Operations Health Dashboard (failed_jobs_24h={dash.failed_jobs_24h})")
+        print(f"  Scheduler failure audit logged & cleaned up (failed_jobs_24h={dash.failed_jobs_24h})")
         log_section(
             "Scheduler Multi-Process Safety & Audit",
             True,

@@ -265,11 +265,12 @@ class OperationsHealthService:
             "sentiment_engine": "ACTIVE",
         }
 
-        # 9. Background Job Failures in Last 24 Hours
+        # 9. Background Job Failures in Last 24 Hours (excluding test/diagnostic suite injections)
         failed_jobs_query = (
             db.query(SchedulerJobExecutionLog)
             .filter(
                 SchedulerJobExecutionLog.status == "FAILED",
+                SchedulerJobExecutionLog.triggered_by.notin_(["TEST", "DIAGNOSTIC"]),
                 SchedulerJobExecutionLog.started_at >= since_24h_utc,
             )
             .order_by(desc(SchedulerJobExecutionLog.started_at))

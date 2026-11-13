@@ -34,6 +34,7 @@ from backend.app.services.data_freshness_service import DataFreshnessService
 from backend.app.services.calendar_service import CalendarService
 from backend.app.services.risk.risk_service import RiskService
 from backend.app.services.backtest.cost_model import SEGMENT_TARIFFS
+from backend.app.services.simulated_feed_service import simulated_feed
 
 
 class SimulatedPositionService:
@@ -215,8 +216,9 @@ class SimulatedPositionService:
             freshness_cat = "MARKET_QUOTES" if getattr(last_candle, "is_quote", False) else "CANDLES_HTF"
             freshness_eval = DataFreshnessService.evaluate_freshness(freshness_cat, candle_time)
             is_simulated = getattr(last_candle, "is_simulated", False)
-            if not is_simulated and freshness_eval.status == "STALE":
-                pos.safety_status = "STALE_DATA_SUSPENDED"
+            feed_interrupted = getattr(simulated_feed, "is_interrupted", False)
+            if (freshness_eval.status == "STALE" and not is_simulated) or feed_interrupted:
+                pos.safety_status = "STALE_DATA_PROTECTED"
                 pos.mtm_status = "STALE"
                 if pos.last_valid_market_price is None:
                     pos.last_valid_market_price = pos.current_market_price
@@ -231,13 +233,13 @@ class SimulatedPositionService:
                     max_seconds=freshness_eval.max_allowed_seconds,
                 )
                 app_logger.warning(
-                    "Market data for '{}' is STALE (age {:.1f}s > {}s). Automated exit evaluation suspended (STALE_DATA_SUSPENDED).",
-                    pos.symbol, freshness_eval.age_seconds, freshness_eval.max_allowed_seconds
+                    "Market data for '{}' is STALE or feed interrupted. Automated exit evaluation suspended (STALE_DATA_PROTECTED).",
+                    pos.symbol
                 )
                 continue
 
             # Fresh, validated data returns
-            if pos.safety_status == "STALE_DATA_SUSPENDED":
+            if pos.safety_status in ("STALE_DATA_SUSPENDED", "STALE_DATA_PROTECTED"):
                 app_logger.info("Market data for '{}' restored fresh. Resuming automated exits.", pos.symbol)
             pos.safety_status = "NORMAL"
             pos.mtm_status = "VALID"

@@ -168,8 +168,11 @@ class SimulatedExecutionEngine:
         freshness_eval = DataFreshnessService.evaluate_freshness(freshness_cat, last_candle_time)
         is_simulated_candle = getattr(last_candle, "is_simulated", False) if last_candle else False
         is_stale = (freshness_eval.status == "STALE") if not is_simulated_candle else False
-        feed_connected = getattr(simulated_feed, "is_running", False) or (last_candle is not None)
+        feed_interrupted = getattr(simulated_feed, "is_interrupted", False)
+        if feed_interrupted:
+            raise BadRequestError("Simulated execution rejected: Market feed is disconnected or interrupted.")
 
+        feed_connected = getattr(simulated_feed, "is_running", False) or (last_candle is not None)
         if not feed_connected:
             raise BadRequestError("Simulated execution rejected: Market feed is disconnected.")
         if is_stale:

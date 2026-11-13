@@ -1,13 +1,13 @@
 {
-  "timestamp": "2026-11-13T07:25:50.092416+00:00",
+  "timestamp": "2026-11-13T09:48:57.193134+00:00",
   "phases_verified": "Phase 12A and Phase 12A.1",
   "sections": {
     "Backup Under Concurrent I/O & Non-Destructive Restore": {
       "status": "PASSED",
       "details": {
-        "backup_filename": "backup_market_analyzer_20261113_072550_audit_concurrent_verify.db",
-        "size_bytes": 7266304,
-        "concurrent_queries": 38,
+        "backup_filename": "backup_market_analyzer_20261113_094857_audit_concurrent_verify.db",
+        "size_bytes": 7589888,
+        "concurrent_queries": 21,
         "restored_tables_count": 57,
         "restored_indexes_count": 262,
         "integrity": "ok"
@@ -16,8 +16,9 @@
     "Emergency Restore Rollback & Sidecar Cleanup": {
       "status": "PASSED",
       "details": {
-        "corrupt_rejected_safely": true,
-        "preserved_balance": 5500.0
+        "expected_error_caught": true,
+        "rollback_balance": 5500.0,
+        "owner": "PRIMARY_OPERATOR"
       }
     },
     "Backup Retention Policy Safety": {
@@ -44,7 +45,7 @@
       "details": {
         "lease_recovery": true,
         "failed_job_logged": true,
-        "failed_jobs_24h": 10
+        "failed_jobs_24h": 1
       }
     },
     "14-Dimension Operational Telemetry": {
@@ -55,7 +56,7 @@
         "foreign_keys": true,
         "overall_status": "DEGRADED",
         "provenance": "SIMULATED",
-        "size_bytes": 7266304
+        "size_bytes": 7589888
       }
     }
   }

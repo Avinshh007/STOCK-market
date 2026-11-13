@@ -56,6 +56,7 @@ class SimulatedWebSocketFeed(BaseMarketFeedProvider):
 
     def __init__(self):
         self.is_running: bool = False
+        self.is_interrupted: bool = False
         self.connection_status: str = "disconnected"
         self._task: Optional[asyncio.Task] = None
         self._clients: Set[WebSocket] = set()

@@ -472,8 +472,8 @@ with tabs[3]:
                 pc4.metric("Target", f"₹{p['target_price']:,.2f}")
                 pc5.metric("Unrealized MTM", f"₹{pnl_val:,.2f}", delta=f"{pnl_val:+.2f}")
 
-                if p.get("safety_status") == "STALE_DATA_SUSPENDED":
-                    st.warning(f"⚠️ **Safety Status**: `STALE_DATA_SUSPENDED` | Automated exits paused. Last valid price: ₹{p.get('last_valid_market_price', p['current_market_price']):,.2f}")
+                if p.get("safety_status") in ("STALE_DATA_SUSPENDED", "STALE_DATA_PROTECTED"):
+                    st.warning(f"⚠️ **Safety Status**: `{p.get('safety_status')}` | Automated price-based exits are suspended. Trading paused for safety. Last valid price: ₹{p.get('last_valid_market_price', p['current_market_price']):,.2f}")
                 elif p.get("trailing_stop_enabled"):
                     st.caption(f"🔄 **Trailing Stop Active**: Trail Price: ₹{p.get('trailing_stop_price', 0.0):,.2f} | Distance: {p.get('trailing_stop_distance')} pts")
 
