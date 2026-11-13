@@ -1,0 +1,7021 @@
+{
+  "title": "Market Analyzer",
+  "version": "0.1.0",
+  "total_paths": 147,
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/v1/health",
+      "summary": "Lightweight Health Ping",
+      "description": "Returns immediate service liveness confirmation without hitting database.",
+      "tags": [
+        "Health & Diagnostics"
+      ],
+      "operation_id": "ping_health_api_v1_health_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health/detailed",
+      "summary": "Comprehensive Diagnostics",
+      "description": "Inspects database connectivity, measures query latency, uptime, and module availability.",
+      "tags": [
+        "Health & Diagnostics"
+      ],
+      "operation_id": "detailed_health_api_v1_health_detailed_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health/db",
+      "summary": "Database Connectivity Check",
+      "description": "Performs an isolated ping query against the active database.",
+      "tags": [
+        "Health & Diagnostics"
+      ],
+      "operation_id": "check_db_api_v1_health_db_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/modules",
+      "summary": "List All System Modules",
+      "description": "Returns the status, category, and health of all 22 application modules.",
+      "tags": [
+        "System Architecture"
+      ],
+      "operation_id": "list_modules_api_v1_system_modules_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/overview",
+      "summary": "System Architecture Overview",
+      "description": "Summarizes total registered modules, active modules, and overall system health.",
+      "tags": [
+        "System Architecture"
+      ],
+      "operation_id": "get_system_overview_api_v1_system_overview_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/intelligence/sources",
+      "summary": "List Intelligence Source Registry",
+      "description": "Returns all configured Indian, International, Official, and Aggregated data sources.",
+      "tags": [
+        "Market Intelligence Hub"
+      ],
+      "operation_id": "list_sources_api_v1_intelligence_sources_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "category",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by category",
+            "title": "Category"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/intelligence/sources/{source_id}/toggle",
+      "summary": "Enable/Disable Source",
+      "description": "Toggles an intelligence source active or inactive in the sync schedule.",
+      "tags": [
+        "Market Intelligence Hub"
+      ],
+      "operation_id": "toggle_source_api_v1_intelligence_sources__source_id__toggle_post",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "source_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "description": "ID of source to update",
+            "title": "Source Id"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SourceToggleRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/upstox/status",
+      "summary": "Get Upstox Auth Status",
+      "description": "Reports connection state, expiry countdown, user details, and masked token.",
+      "tags": [
+        "Upstox Authentication"
+      ],
+      "operation_id": "get_auth_status_api_v1_upstox_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/upstox/auth/url",
+      "summary": "Generate Upstox Authorization URL",
+      "description": "Constructs official Upstox OAuth2 dialog link with configured client_id and redirect_uri.",
+      "tags": [
+        "Upstox Authentication"
+      ],
+      "operation_id": "get_auth_url_api_v1_upstox_auth_url_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "state",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional state parameter",
+            "default": "market_analyzer_auth",
+            "title": "State"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/upstox/auth/callback",
+      "summary": "Upstox OAuth Callback Handler",
+      "description": "Receives authorization code from Upstox redirect and exchanges it for access token.",
+      "tags": [
+        "Upstox Authentication"
+      ],
+      "operation_id": "auth_callback_api_v1_upstox_auth_callback_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "code",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Authorization code from Upstox redirect dialog",
+            "title": "Code"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/upstox/auth/logout",
+      "summary": "Terminate Upstox Session",
+      "description": "Deactivates stored token session.",
+      "tags": [
+        "Upstox Authentication"
+      ],
+      "operation_id": "logout_api_v1_upstox_auth_logout_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/instruments",
+      "summary": "Get Paginated Instruments",
+      "description": "Returns paginated master records with optional exchange and asset_type filters.",
+      "tags": [
+        "Instrument Master"
+      ],
+      "operation_id": "get_instruments_api_v1_instruments_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number (1-based)",
+            "default": 1,
+            "title": "Page"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 500,
+            "minimum": 1,
+            "description": "Records per page",
+            "default": 50,
+            "title": "Page Size"
+          }
+        },
+        {
+          "name": "asset_type",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter: STOCK, INDEX, FUTURE, OPTION",
+            "title": "Asset Type"
+          }
+        },
+        {
+          "name": "exchange",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter: NSE, BSE, MCX",
+            "title": "Exchange"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/instruments/search",
+      "summary": "Search Instruments",
+      "description": "Searches trading symbols and names across stocks, indices, futures, and options.",
+      "tags": [
+        "Instrument Master"
+      ],
+      "operation_id": "search_instruments_api_v1_instruments_search_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "q",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Search query string",
+            "title": "Q"
+          }
+        },
+        {
+          "name": "asset_type",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional filter: STOCK, INDEX, FUTURE, OPTION",
+            "title": "Asset Type"
+          }
+        },
+        {
+          "name": "exchange",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional filter: NSE, BSE, MCX",
+            "title": "Exchange"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "description": "Max results to return",
+            "default": 50,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/instruments/status",
+      "summary": "Get Instrument Master Sync Status",
+      "description": "Reports total instrument counts, breakdown by asset type, and last refresh timestamp.",
+      "tags": [
+        "Instrument Master"
+      ],
+      "operation_id": "get_sync_status_api_v1_instruments_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/instruments/refresh",
+      "summary": "Refresh Instrument Master",
+      "description": "Downloads latest instrument master from Upstox, parses records, and updates database.",
+      "tags": [
+        "Instrument Master"
+      ],
+      "operation_id": "refresh_instruments_api_v1_instruments_refresh_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/instruments/{instrument_key}",
+      "summary": "Get Instrument by Key",
+      "description": "Returns detailed specifications for an exact instrument key (e.g., 'NSE_EQ|INE002A01018').",
+      "tags": [
+        "Instrument Master"
+      ],
+      "operation_id": "get_instrument_by_key_api_v1_instruments__instrument_key__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Unique instrument key",
+            "title": "Instrument Key"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/market/status",
+      "summary": "Get Market Feed Status",
+      "description": "Returns live feed connection state, stale indicator, and active simulation parameters.",
+      "tags": [
+        "Market Data & Live Feed"
+      ],
+      "operation_id": "get_feed_status_api_v1_market_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/market/candles",
+      "summary": "Get Historical Candles",
+      "description": "Queries paginated OHLCV candles across 1m, 5m, 15m, 30m, 1h, and 1d timeframes. Labelled as SIMULATED.",
+      "tags": [
+        "Market Data & Live Feed"
+      ],
+      "operation_id": "get_candles_api_v1_market_candles_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Instrument identifier",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Instrument Key"
+          }
+        },
+        {
+          "name": "timeframe",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Timeframe: 1m, 5m, 15m, 30m, 1h, 1d",
+            "default": "1m",
+            "title": "Timeframe"
+          }
+        },
+        {
+          "name": "start_time",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start datetime (ISO)",
+            "title": "Start Time"
+          }
+        },
+        {
+          "name": "end_time",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "End datetime (ISO)",
+            "title": "End Time"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number",
+            "default": 1,
+            "title": "Page"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 1000,
+            "minimum": 1,
+            "description": "Records per page",
+            "default": 100,
+            "title": "Page Size"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/market/latest",
+      "summary": "Get Latest Quotes",
+      "description": "Returns latest snapshot prices/quotes for active simulated instruments.",
+      "tags": [
+        "Market Data & Live Feed"
+      ],
+      "operation_id": "get_latest_quotes_api_v1_market_latest_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter for single instrument",
+            "title": "Instrument Key"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/market/instruments",
+      "summary": "List Active Feed Instruments",
+      "description": "Returns list of instruments currently streaming in the market feed.",
+      "tags": [
+        "Market Data & Live Feed"
+      ],
+      "operation_id": "get_active_instruments_api_v1_market_instruments_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/market/data-quality",
+      "summary": "Data Quality Telemetry",
+      "description": "Audits data anomalies, gaps, OHLC integrity, and feed freshness.",
+      "tags": [
+        "Market Data & Live Feed"
+      ],
+      "operation_id": "get_data_quality_api_v1_market_data_quality_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by instrument",
+            "title": "Instrument Key"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/market/simulation/start",
+      "summary": "Start Market Simulation",
+      "description": "Launches the background simulated price feed generating realistic live ticks.",
+      "tags": [
+        "Market Data & Live Feed"
+      ],
+      "operation_id": "start_simulation_api_v1_market_simulation_start_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/market/simulation/stop",
+      "summary": "Stop Market Simulation",
+      "description": "Halts the simulated price feed generator.",
+      "tags": [
+        "Market Data & Live Feed"
+      ],
+      "operation_id": "stop_simulation_api_v1_market_simulation_stop_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/analytics/indicators",
+      "summary": "Calculate Technical Indicators",
+      "description": "Computes EMAs (9, 20, 50, 200), SMAs (20, 50, 200), RSI (14), MACD (12, 26, 9), ATR (14), Bollinger Bands (20, 2), VWAP, Supertrend, and RVOL.",
+      "tags": [
+        "Technical Analysis & Market Structure"
+      ],
+      "operation_id": "get_indicators_api_v1_analytics_indicators_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Instrument identifier",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Instrument Key"
+          }
+        },
+        {
+          "name": "timeframe",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Timeframe: 1m, 5m, 15m, 30m, 1h, 1d",
+            "default": "5m",
+            "title": "Timeframe"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 1000,
+            "minimum": 20,
+            "description": "Number of candles to calculate on",
+            "default": 250,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/analytics/pivots",
+      "summary": "Daily Pivot Points",
+      "description": "Calculates Standard Floor Trader and Fibonacci Pivot levels (P, R1-R3, S1-S3).",
+      "tags": [
+        "Technical Analysis & Market Structure"
+      ],
+      "operation_id": "get_pivots_api_v1_analytics_pivots_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Instrument identifier",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Instrument Key"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/analytics/support-resistance",
+      "summary": "Support and Resistance Zones",
+      "description": "Detects confirmed swing highs & lows without look-ahead bias and clusters them into S/R levels.",
+      "tags": [
+        "Technical Analysis & Market Structure"
+      ],
+      "operation_id": "get_support_resistance_api_v1_analytics_support_resistance_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Instrument identifier",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Instrument Key"
+          }
+        },
+        {
+          "name": "timeframe",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Timeframe",
+            "default": "5m",
+            "title": "Timeframe"
+          }
+        },
+        {
+          "name": "window",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 10,
+            "minimum": 1,
+            "description": "Confirmation window on each side",
+            "default": 2,
+            "title": "Window"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/analytics/candle-patterns",
+      "summary": "Detect Candlestick Patterns",
+      "description": "Identifies Doji, Hammer, Shooting Star, Engulfing, and Morning/Evening Star patterns on candle close.",
+      "tags": [
+        "Technical Analysis & Market Structure"
+      ],
+      "operation_id": "get_candle_patterns_api_v1_analytics_candle_patterns_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Instrument identifier",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Instrument Key"
+          }
+        },
+        {
+          "name": "timeframe",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Timeframe",
+            "default": "5m",
+            "title": "Timeframe"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 500,
+            "minimum": 10,
+            "default": 200,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/analytics/trend",
+      "summary": "Trend Classification",
+      "description": "Evaluates trend regime: BULLISH, BEARISH, or SIDEWAYS with conviction score.",
+      "tags": [
+        "Technical Analysis & Market Structure"
+      ],
+      "operation_id": "get_trend_api_v1_analytics_trend_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Instrument identifier",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Instrument Key"
+          }
+        },
+        {
+          "name": "timeframe",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Timeframe",
+            "default": "5m",
+            "title": "Timeframe"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/analytics/market-structure",
+      "summary": "Market Structure Overview",
+      "description": "Consolidates PDH/PDL, PWH/PWL, Opening Range, Gap analysis, Pivots, Key S/R, Trend, and Patterns.",
+      "tags": [
+        "Technical Analysis & Market Structure"
+      ],
+      "operation_id": "get_market_structure_api_v1_analytics_market_structure_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "instrument_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Instrument identifier",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Instrument Key"
+          }
+        },
+        {
+          "name": "timeframe",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Timeframe",
+            "default": "5m",
+            "title": "Timeframe"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/options/chain",
+      "summary": "Normalized Option Chain",
+      "description": "Returns full side-by-side matrix of Call and Put options with pricing, OI, volume, and Greeks.",
+      "tags": [
+        "Options Analytics & Derivative Intelligence"
+      ],
+      "operation_id": "get_option_chain_api_v1_options_chain_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "underlying_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Underlying instrument key",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Underlying Key"
+          }
+        },
+        {
+          "name": "expiry",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expiry date (YYYY-MM-DD)",
+            "title": "Expiry"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/options/greeks",
+      "summary": "Option Greeks Table",
+      "description": "Computes Delta, Gamma, Theta (per calendar day), Vega (per 1% IV), and Rho (per 1% rate) across strikes.",
+      "tags": [
+        "Options Analytics & Derivative Intelligence"
+      ],
+      "operation_id": "get_option_greeks_api_v1_options_greeks_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "underlying_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Underlying instrument key",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Underlying Key"
+          }
+        },
+        {
+          "name": "expiry",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expiry date (YYYY-MM-DD)",
+            "title": "Expiry"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/options/pcr",
+      "summary": "Put-Call Ratio (PCR)",
+      "description": "Calculates PCR based on Open Interest and Volume, plus historical sentiment drift.",
+      "tags": [
+        "Options Analytics & Derivative Intelligence"
+      ],
+      "operation_id": "get_pcr_api_v1_options_pcr_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "underlying_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Underlying instrument key",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Underlying Key"
+          }
+        },
+        {
+          "name": "expiry",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expiry date (YYYY-MM-DD)",
+            "title": "Expiry"
+          }
+        },
+        {
+          "name": "oversold_threshold",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "number",
+            "maximum": 5.0,
+            "minimum": 0.5,
+            "description": "Heuristic threshold for oversold / bullish bias",
+            "default": 1.3,
+            "title": "Oversold Threshold"
+          }
+        },
+        {
+          "name": "overbought_threshold",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 0.1,
+            "description": "Heuristic threshold for overbought / bearish bias",
+            "default": 0.7,
+            "title": "Overbought Threshold"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/options/max-pain",
+      "summary": "Max Pain Analysis",
+      "description": "Identifies the strike where option writers face minimum aggregate financial loss.",
+      "tags": [
+        "Options Analytics & Derivative Intelligence"
+      ],
+      "operation_id": "get_max_pain_api_v1_options_max_pain_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "underlying_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Underlying instrument key",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Underlying Key"
+          }
+        },
+        {
+          "name": "expiry",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expiry date (YYYY-MM-DD)",
+            "title": "Expiry"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/options/oi-analysis",
+      "summary": "Open Interest Analytics & Buildup",
+      "description": "Detects Call Wall (Resistance), Put Wall (Support), concentration %, and buildup classifications.",
+      "tags": [
+        "Options Analytics & Derivative Intelligence"
+      ],
+      "operation_id": "get_oi_analysis_api_v1_options_oi_analysis_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "underlying_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Underlying instrument key",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Underlying Key"
+          }
+        },
+        {
+          "name": "expiry",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expiry date (YYYY-MM-DD)",
+            "title": "Expiry"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/options/iv-analysis",
+      "summary": "Implied Volatility & Skew Analysis",
+      "description": "Analyzes the IV smile curve, skew differences, ATM IV, and historical IV percentile.",
+      "tags": [
+        "Options Analytics & Derivative Intelligence"
+      ],
+      "operation_id": "get_iv_analysis_api_v1_options_iv_analysis_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "underlying_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Underlying instrument key",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Underlying Key"
+          }
+        },
+        {
+          "name": "expiry",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expiry date (YYYY-MM-DD)",
+            "title": "Expiry"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/options/expiry-analysis",
+      "summary": "Multi-Expiry Comparison",
+      "description": "Compares PCR, Total OI, Max Pain, and ATM IV across upcoming expiry cycles.",
+      "tags": [
+        "Options Analytics & Derivative Intelligence"
+      ],
+      "operation_id": "get_expiry_analysis_api_v1_options_expiry_analysis_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "underlying_key",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Underlying instrument key",
+            "default": "NSE_INDEX|Nifty 50",
+            "title": "Underlying Key"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/options/simulation/start",
+      "summary": "Start Synthetic Options Simulation",
+      "description": "Activates background options chain simulation updates.",
+      "tags": [
+        "Options Analytics & Derivative Intelligence"
+      ],
+      "operation_id": "start_options_simulation_api_v1_options_simulation_start_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/options/simulation/stop",
+      "summary": "Stop Synthetic Options Simulation",
+      "description": "Stops background options chain simulation updates.",
+      "tags": [
+        "Options Analytics & Derivative Intelligence"
+      ],
+      "operation_id": "stop_options_simulation_api_v1_options_simulation_stop_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/status",
+      "summary": "News Intelligence System Status",
+      "description": "Returns detailed health, connectivity verification, HTTP status codes, and licensing classification across all 20 sources.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "get_news_system_status_api_v1_news_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/sources",
+      "summary": "List Registered Intelligence Sources",
+      "description": "Returns all Indian, International, Global, and Official financial news sources with operational status.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "list_news_sources_api_v1_news_sources_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "category",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by category (Indian financial news, International financial news, etc.)",
+            "title": "Category"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/news/sources/{source_id}/toggle",
+      "summary": "Toggle News Source State",
+      "description": "Enables or disables an intelligence source.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "toggle_news_source_api_v1_news_sources__source_id__toggle_post",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "source_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "description": "ID of source to toggle",
+            "title": "Source Id"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SourceToggleRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/news/sync",
+      "summary": "Trigger News Feed Ingestion Sync",
+      "description": "Polls enabled RSS and official sources, deduplicating articles and calculating sentiment scores.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "sync_news_feeds_api_v1_news_sync_post",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "source_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional specific source ID to sync; omit to sync all enabled",
+            "title": "Source Id"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/articles",
+      "summary": "Query News Articles",
+      "description": "Returns paginated financial news articles with sentiment labels, impact ratings, and ticker tags.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "get_news_articles_api_v1_news_articles_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number",
+            "default": 1,
+            "title": "Page"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "description": "Items per page",
+            "default": 20,
+            "title": "Page Size"
+          }
+        },
+        {
+          "name": "source_name",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by publisher/source name",
+            "title": "Source Name"
+          }
+        },
+        {
+          "name": "category",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by news category",
+            "title": "Category"
+          }
+        },
+        {
+          "name": "ticker",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by stock symbol / entity (e.g. NIFTY, RELIANCE, TCS)",
+            "title": "Ticker"
+          }
+        },
+        {
+          "name": "sentiment_label",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "BULLISH, BEARISH, or NEUTRAL",
+            "title": "Sentiment Label"
+          }
+        },
+        {
+          "name": "impact_rating",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HIGH, MEDIUM, or LOW",
+            "title": "Impact Rating"
+          }
+        },
+        {
+          "name": "min_sentiment",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": -1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Minimum sentiment score threshold",
+            "title": "Min Sentiment"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/entities",
+      "summary": "Entity Intelligence and Sentiment Aggregation",
+      "description": "Returns aggregated sentiment, mention counts, and latest headlines for all detected market symbols and indices.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "get_entities_intelligence_api_v1_news_entities_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/impact",
+      "summary": "News Impact Horizon Analysis",
+      "description": "Segments news articles by transmission duration: Immediate Intraday, Short-Term Days, and Structural Weeks.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "get_impact_analysis_api_v1_news_impact_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "time_window_hours",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 168,
+            "minimum": 1,
+            "description": "Analysis window in hours",
+            "default": 48,
+            "title": "Time Window Hours"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/digest",
+      "summary": "Executive News Digest",
+      "description": "Generates executive briefing with sentiment index, breaking stories, cross-publisher event groups, and AI synthesis.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "get_news_digest_api_v1_news_digest_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "time_window_hours",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 168,
+            "minimum": 1,
+            "description": "Digest window in hours",
+            "default": 24,
+            "title": "Time Window Hours"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/sync-logs",
+      "summary": "Feed Synchronization Audit Logs",
+      "description": "Returns paginated audit trail of intelligence feed sync runs including latency and HTTP status codes.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "get_sync_logs_api_v1_news_sync_logs_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number",
+            "default": 1,
+            "title": "Page"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "description": "Items per page",
+            "default": 20,
+            "title": "Page Size"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/articles/{article_id}",
+      "summary": "Get Article Details",
+      "description": "Retrieves a single news article by its canonical hash ID.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "get_article_details_api_v1_news_articles__article_id__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "article_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Canonical article hash identifier",
+            "title": "Article Id"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/sentiment/summary",
+      "summary": "Market News Sentiment Index",
+      "description": "Aggregates sentiment across recent news into a composite Market Sentiment Index (-100 to +100).",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "get_market_sentiment_summary_api_v1_news_sentiment_summary_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "time_window_hours",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 168,
+            "minimum": 1,
+            "description": "Analysis window in hours",
+            "default": 24,
+            "title": "Time Window Hours"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/news/events",
+      "summary": "Detected Financial & Macro Events",
+      "description": "Returns high-conviction corporate earnings, regulatory, and macroeconomic events.",
+      "tags": [
+        "News Intelligence & Sentiment Analysis"
+      ],
+      "operation_id": "get_market_events_api_v1_news_events_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "description": "Maximum number of events",
+            "default": 20,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/global/status",
+      "summary": "Global Market & Institutional Flow Operational Status",
+      "description": "Returns telemetry across Module 10 (Global cues), Module 11 (FII/DII), data freshness, and GIFT Nifty licensing state.",
+      "tags": [
+        "Global Market Intelligence"
+      ],
+      "operation_id": "get_global_system_status_api_v1_global_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/global/instruments",
+      "summary": "Registered Global Market Instruments",
+      "description": "Lists tracked US indices, commodities, currency pairs, volatility gauges, and derivative benchmarks.",
+      "tags": [
+        "Global Market Intelligence"
+      ],
+      "operation_id": "get_global_instruments_api_v1_global_instruments_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "category",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Asset category: US_EQUITY, COMMODITY, CURRENCY, VOLATILITY, INDEX_DERIVATIVE",
+            "title": "Category"
+          }
+        },
+        {
+          "name": "is_enabled",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by active status",
+            "title": "Is Enabled"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/global/snapshots",
+      "summary": "Global Market Snapshot History",
+      "description": "Paginated point-in-time quotes, price changes, and data freshness across international assets.",
+      "tags": [
+        "Global Market Intelligence"
+      ],
+      "operation_id": "get_global_snapshots_api_v1_global_snapshots_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instrument symbol (e.g. SPX, BRENT, USDINR, INDIA_VIX)",
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number",
+            "default": 1,
+            "title": "Page"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "description": "Items per page",
+            "default": 50,
+            "title": "Page Size"
+          }
+        },
+        {
+          "name": "is_simulated",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by simulated provenance",
+            "title": "Is Simulated"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/global/summary",
+      "summary": "Grouped Global Market Overview",
+      "description": "Returns current quotes and percentage changes grouped into US indices, commodities, currencies, volatility, and GIFT Nifty.",
+      "tags": [
+        "Global Market Intelligence"
+      ],
+      "operation_id": "get_global_market_summary_api_v1_global_summary_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/global/cues",
+      "summary": "Explainable Multi-Asset Global Cue Synthesis",
+      "description": "Synthesizes US momentum, crude oil impact, currency pressure, VIX hedging costs, and institutional flows into an explainable risk environment and Indian directional bias.",
+      "tags": [
+        "Global Market Intelligence"
+      ],
+      "operation_id": "get_global_cues_api_v1_global_cues_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/global/sync-logs",
+      "summary": "Global Data Provider Audit Logs",
+      "description": "Paginated synchronization audit history including HTTP response codes, latency, and error tracking.",
+      "tags": [
+        "Global Market Intelligence"
+      ],
+      "operation_id": "get_global_sync_logs_api_v1_global_sync_logs_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number",
+            "default": 1,
+            "title": "Page"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "description": "Items per page",
+            "default": 20,
+            "title": "Page Size"
+          }
+        },
+        {
+          "name": "provider",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by provider name",
+            "title": "Provider"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/global/sync",
+      "summary": "Trigger Global Market & Flow Sync",
+      "description": "Polls external providers (Yahoo Finance, GIFT Nifty, NSE) or resilient test fallbacks, updates snapshots, and evaluates cues.",
+      "tags": [
+        "Global Market Intelligence"
+      ],
+      "operation_id": "sync_global_market_api_v1_global_sync_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/flows/status",
+      "summary": "Institutional Flow Status & Current Trend",
+      "description": "Returns the latest institutional cash flow summary, cumulative metrics, and trend classification.",
+      "tags": [
+        "Institutional Flows (FII/DII)"
+      ],
+      "operation_id": "get_flow_status_api_v1_flows_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/flows/latest",
+      "summary": "Latest Institutional Cash Flow Figure",
+      "description": "Returns the most recent single trading day official FII and DII gross and net cash market figures.",
+      "tags": [
+        "Institutional Flows (FII/DII)"
+      ],
+      "operation_id": "get_latest_flow_api_v1_flows_latest_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/flows/history",
+      "summary": "Paginated Institutional Cash Flow History",
+      "description": "Returns historical daily FII and DII buy/sell/net cash market flows in \u20b9 Crores.",
+      "tags": [
+        "Institutional Flows (FII/DII)"
+      ],
+      "operation_id": "get_flow_history_api_v1_flows_history_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number",
+            "default": 1,
+            "title": "Page"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "description": "Items per page",
+            "default": 20,
+            "title": "Page Size"
+          }
+        },
+        {
+          "name": "start_date",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start date filter (YYYY-MM-DD)",
+            "title": "Start Date"
+          }
+        },
+        {
+          "name": "end_date",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "End date filter (YYYY-MM-DD)",
+            "title": "End Date"
+          }
+        },
+        {
+          "name": "market_segment",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Market segment: CASH or DERIVATIVES",
+            "default": "CASH",
+            "title": "Market Segment"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/flows/summary",
+      "summary": "Institutional Flow Multi-Day Cumulative Analysis",
+      "description": "Calculates 5-day, 10-day, and 20-day cumulative net flows, trend directions, and institutional divergence.",
+      "tags": [
+        "Institutional Flows (FII/DII)"
+      ],
+      "operation_id": "get_flow_summary_api_v1_flows_summary_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "market_segment",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Market segment: CASH or DERIVATIVES",
+            "default": "CASH",
+            "title": "Market Segment"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/bias/status",
+      "summary": "Market Bias Engine Operational Status",
+      "description": "Returns telemetry for Module 12, supported instruments, active config profile, and evaluation count.",
+      "tags": [
+        "Multi-Factor Market Bias Engine"
+      ],
+      "operation_id": "get_bias_status_api_v1_bias_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/bias/latest",
+      "summary": "Latest Market Bias Evaluation",
+      "description": "Retrieves the most recent multi-factor directional assessment for NIFTY 50 or specified index.",
+      "tags": [
+        "Multi-Factor Market Bias Engine"
+      ],
+      "operation_id": "get_latest_bias_api_v1_bias_latest_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Index symbol: NIFTY 50, BANK NIFTY, FINNIFTY",
+            "default": "NIFTY 50",
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "force_refresh",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Whether to bypass cache and recalculate",
+            "default": false,
+            "title": "Force Refresh"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/bias/instrument/{symbol}",
+      "summary": "Market Bias for Specific Index",
+      "description": "Returns comprehensive multi-factor directional synthesis for the requested instrument.",
+      "tags": [
+        "Multi-Factor Market Bias Engine"
+      ],
+      "operation_id": "get_bias_for_instrument_api_v1_bias_instrument__symbol__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Index symbol: NIFTY 50, BANK NIFTY, FINNIFTY",
+            "title": "Symbol"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/bias/timeframes/{symbol}",
+      "summary": "Multi-Timeframe Trend Assessment",
+      "description": "Returns separate directional assessments across 5m, 15m, 30m, 1h, and 1d timeframes.",
+      "tags": [
+        "Multi-Factor Market Bias Engine"
+      ],
+      "operation_id": "get_timeframe_analysis_api_v1_bias_timeframes__symbol__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Index symbol: NIFTY 50, BANK NIFTY, FINNIFTY",
+            "title": "Symbol"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/bias/scenarios/{symbol}",
+      "summary": "Conditional Market Scenarios",
+      "description": "Generates explainable conditional Bullish, Bearish, and Neutral market scenarios with trigger, confirmation, and invalidation criteria.",
+      "tags": [
+        "Multi-Factor Market Bias Engine"
+      ],
+      "operation_id": "get_market_scenarios_api_v1_bias_scenarios__symbol__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Index symbol: NIFTY 50, BANK NIFTY, FINNIFTY",
+            "title": "Symbol"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/bias/factors/{symbol}",
+      "summary": "Factor Breakdown and Contributions",
+      "description": "Returns detailed scores, normalized weights, weighted contributions, and evidence across all 7 intelligence factors.",
+      "tags": [
+        "Multi-Factor Market Bias Engine"
+      ],
+      "operation_id": "get_factor_breakdown_api_v1_bias_factors__symbol__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Index symbol: NIFTY 50, BANK NIFTY, FINNIFTY",
+            "title": "Symbol"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/bias/history",
+      "summary": "Paginated Historical Bias Evaluations",
+      "description": "Retrieves immutable snapshot records of previous market bias evaluations for auditing and performance verification.",
+      "tags": [
+        "Multi-Factor Market Bias Engine"
+      ],
+      "operation_id": "get_bias_history_api_v1_bias_history_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional filter by index symbol",
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number",
+            "default": 1,
+            "title": "Page"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "description": "Items per page",
+            "default": 20,
+            "title": "Page Size"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/bias/evaluate",
+      "summary": "Trigger Fresh Multi-Factor Bias Evaluation",
+      "description": "Executes an on-demand evaluation, recalculating technicals, structure, options, sentiment, global cues, and institutional flows.",
+      "tags": [
+        "Multi-Factor Market Bias Engine"
+      ],
+      "operation_id": "evaluate_market_bias_api_v1_bias_evaluate_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/BiasEvaluateRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/bias/config",
+      "summary": "Active Scoring Framework Configuration",
+      "description": "Returns configured factor weights, classification threshold boundaries, and minimum coverage policies.",
+      "tags": [
+        "Multi-Factor Market Bias Engine"
+      ],
+      "operation_id": "get_bias_config_api_v1_bias_config_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtest/status",
+      "summary": "Backtesting & Validation Engine Status",
+      "description": "Returns telemetry for Module 13 (Backtesting Engine) and Module 14 (Strategy Validation).",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "get_backtest_status_api_v1_backtest_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtest/datasets",
+      "summary": "Catalog of Validated Historical Datasets",
+      "description": "Retrieves registered datasets with candle counts, timeframes, gaps, and provenance flags.",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "get_backtest_datasets_api_v1_backtest_datasets_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtest/strategies",
+      "summary": "Registered Strategy Templates",
+      "description": "Lists pre-configured trading strategies (Bias Threshold, MTF Alignment, Breakout, Mean Reversion).",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "get_strategies_api_v1_backtest_strategies_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/backtest/run",
+      "summary": "Execute Event-Driven Backtest",
+      "description": "Runs a chronological backtest simulation strictly at bar t+1 Open with realistic Indian transaction costs.",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "run_backtest_api_v1_backtest_run_post",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "persist",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Whether to store run and trade results in the database",
+            "default": true,
+            "title": "Persist"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/BacktestRunRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtest/runs",
+      "summary": "Backtest Run History",
+      "description": "Returns a paginated list of previously executed backtest runs.",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "get_backtest_runs_api_v1_backtest_runs_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "skip",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "title": "Skip"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "default": 20,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtest/runs/{run_id}",
+      "summary": "Specific Backtest Run Details",
+      "description": "Retrieves complete backtest result details including metrics and equity curve.",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "get_backtest_run_details_api_v1_backtest_runs__run_id__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Unique backtest run identifier",
+            "title": "Run Id"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtest/runs/{run_id}/trades",
+      "summary": "Trades for Backtest Run",
+      "description": "Returns full or paginated trade logs for an executed backtest.",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "get_backtest_trades_api_v1_backtest_runs__run_id__trades_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Unique backtest run identifier",
+            "title": "Run Id"
+          }
+        },
+        {
+          "name": "skip",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "title": "Skip"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 500,
+            "minimum": 1,
+            "default": 100,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtest/runs/{run_id}/metrics",
+      "summary": "Metrics for Backtest Run",
+      "description": "Returns institutional performance and statistical risk metrics for a backtest run.",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "get_backtest_metrics_api_v1_backtest_runs__run_id__metrics_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Unique backtest run identifier",
+            "title": "Run Id"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/backtest/evaluate-predictions",
+      "summary": "Evaluate Historical Bias Engine Predictions",
+      "description": "Compares historical MarketBiasSnapshots against subsequent realized prices across horizons (5m, 15m, 30m, 1h, 1d, 5d).",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "evaluate_predictions_api_v1_backtest_evaluate_predictions_post",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Index symbol: NIFTY 50, BANK NIFTY, FINNIFTY",
+            "default": "NIFTY 50",
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "horizons",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Comma-separated horizons e.g. '5m,15m,30m,1h,1d,5d'",
+            "title": "Horizons"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/backtest/walk-forward",
+      "summary": "Walk-Forward Out-of-Sample Validation",
+      "description": "Executes rolling chronological train/test windows and calculates Walk-Forward Efficiency Ratio (WFE).",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "run_walk_forward_api_v1_backtest_walk_forward_post",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "num_windows",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 10,
+            "minimum": 2,
+            "description": "Number of rolling chronological windows",
+            "default": 3,
+            "title": "Num Windows"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/BacktestRunRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtest/benchmarks",
+      "summary": "Baseline Strategy Benchmarks",
+      "description": "Returns baseline performance comparisons (Buy & Hold, No-Trade, EMA Crossover) for context.",
+      "tags": [
+        "Backtesting & Strategy Validation"
+      ],
+      "operation_id": "get_benchmarks_api_v1_backtest_benchmarks_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Index symbol: NIFTY 50, BANK NIFTY, FINNIFTY",
+            "default": "NIFTY 50",
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "timeframe",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Timeframe",
+            "default": "15m",
+            "title": "Timeframe"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alerts/status",
+      "summary": "Alert Engine Status",
+      "description": "Returns telemetry and health for Module 15 (Alert Engine).",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "get_alert_status_api_v1_alerts_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alerts/rules",
+      "summary": "List Alert Rules",
+      "description": "Retrieves all registered alert detection rules.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "list_alert_rules_api_v1_alerts_rules_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/rules",
+      "summary": "Create Alert Rule",
+      "description": "Registers a new configurable alert rule.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "create_alert_rule_api_v1_alerts_rules_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AlertRuleCreate"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/alerts/rules/{rule_id}",
+      "summary": "Update Alert Rule",
+      "description": "Updates an existing alert rule's thresholds, severity, or enabled state.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "update_alert_rule_api_v1_alerts_rules__rule_id__put",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "rule_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "description": "ID of rule to update",
+            "title": "Rule Id"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AlertRuleUpdate"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alerts/latest",
+      "summary": "Latest Alerts",
+      "description": "Retrieves the most recent alerts and trade opportunities.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "get_latest_alerts_api_v1_alerts_latest_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "default": 20,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alerts/history",
+      "summary": "Alert History (Paginated)",
+      "description": "Retrieves paginated alert history with optional filtering by category, severity, or state.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "get_alert_history_api_v1_alerts_history_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "title": "Page"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "default": 20,
+            "title": "Page Size"
+          }
+        },
+        {
+          "name": "category",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "MARKET_BIAS, TECHNICAL, MARKET_STRUCTURE, OPTIONS, NEWS_EVENT, OPPORTUNITY",
+            "title": "Category"
+          }
+        },
+        {
+          "name": "severity",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "LOW, MEDIUM, HIGH, CRITICAL",
+            "title": "Severity"
+          }
+        },
+        {
+          "name": "state",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "DETECTED, PENDING_CONFIRMATION, CONFIRMED_ALERT, ACKNOWLEDGED, SNOOZED, INVALIDATED, RESOLVED, EXPIRED",
+            "title": "State"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alerts/stats",
+      "summary": "Alert Statistics",
+      "description": "Returns aggregate counts of alerts across states, categories, and severities.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "get_alert_stats_api_v1_alerts_stats_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/evaluate",
+      "summary": "Evaluate Dynamic Alert Scan",
+      "description": "Triggers dynamic evaluation of alert rules and multi-factor opportunities for target symbol.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "evaluate_alerts_api_v1_alerts_evaluate_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AlertEvaluationRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alerts/scheduler/status",
+      "summary": "Background Alert Scheduler Telemetry",
+      "description": "Returns live operational status, interval, last run, and market session for the background scheduler.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "get_scheduler_status_api_v1_alerts_scheduler_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/scheduler/pause",
+      "summary": "Pause Background Alert Scheduler",
+      "description": "Pauses execution of the background recurring market alert scanner.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "pause_scheduler_api_v1_alerts_scheduler_pause_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SchedulerControlRequest",
+              "default": {
+                "operator": "OPERATOR"
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/scheduler/resume",
+      "summary": "Resume Background Alert Scheduler",
+      "description": "Resumes execution of the paused background recurring market alert scanner.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "resume_scheduler_api_v1_alerts_scheduler_resume_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SchedulerControlRequest",
+              "default": {
+                "operator": "OPERATOR"
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/scheduler/trigger",
+      "summary": "Trigger Immediate Alert Scan",
+      "description": "Forces immediate execution of the market alert scan cycle.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "trigger_scheduler_scan_api_v1_alerts_scheduler_trigger_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SchedulerTriggerRequest",
+              "default": {
+                "force": true,
+                "operator": "OPERATOR"
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alerts/{alert_id}",
+      "summary": "Get Alert Details",
+      "description": "Retrieves detailed event payload for a specific alert ID.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "get_alert_details_api_v1_alerts__alert_id__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "alert_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Unique alert ID (e.g. alt_xxxxxxxx)",
+            "title": "Alert Id"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/{alert_id}/acknowledge",
+      "summary": "Acknowledge Alert",
+      "description": "Marks an active alert as ACKNOWLEDGED.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "acknowledge_alert_api_v1_alerts__alert_id__acknowledge_post",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "alert_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Alert ID to acknowledge",
+            "title": "Alert Id"
+          }
+        }
+      ],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AlertAcknowledgeRequest",
+              "default": {
+                "operator": "OPERATOR"
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/{alert_id}/snooze",
+      "summary": "Snooze Alert",
+      "description": "Snoozes an alert for a specified duration, suppressing repetitive notifications.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "snooze_alert_api_v1_alerts__alert_id__snooze_post",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "alert_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Alert ID to snooze",
+            "title": "Alert Id"
+          }
+        }
+      ],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AlertSnoozeRequest",
+              "default": {
+                "snooze_duration_minutes": 30,
+                "operator": "OPERATOR"
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/{alert_id}/resolve",
+      "summary": "Resolve or Invalidate Alert",
+      "description": "Transitions an alert state to RESOLVED or INVALIDATED.",
+      "tags": [
+        "Module 15 - Alerts & Opportunity Engine"
+      ],
+      "operation_id": "resolve_alert_api_v1_alerts__alert_id__resolve_post",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "alert_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Alert ID to resolve",
+            "title": "Alert Id"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AlertResolveRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/risk/status",
+      "summary": "Risk Engine Status",
+      "description": "Returns telemetry and health for Module 16 (Risk Management Engine).",
+      "tags": [
+        "Module 16 - Risk Management"
+      ],
+      "operation_id": "get_risk_status_api_v1_risk_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/risk/profile",
+      "summary": "Get Active Risk Profile",
+      "description": "Retrieves active risk parameters, loss limits, and trading hour controls.",
+      "tags": [
+        "Module 16 - Risk Management"
+      ],
+      "operation_id": "get_risk_profile_api_v1_risk_profile_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/risk/profile",
+      "summary": "Update Risk Profile",
+      "description": "Modifies configurable risk limits and position exposure thresholds.",
+      "tags": [
+        "Module 16 - Risk Management"
+      ],
+      "operation_id": "update_risk_profile_api_v1_risk_profile_put",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/RiskProfileUpdate"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/risk/assess",
+      "summary": "Assess Hypothetical Trade Proposal",
+      "description": "Independently evaluates a proposed hypothetical trade against 12 risk gates without placing orders.",
+      "tags": [
+        "Module 16 - Risk Management"
+      ],
+      "operation_id": "assess_trade_proposal_api_v1_risk_assess_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/HypotheticalTradeProposal"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/risk/assessments",
+      "summary": "Risk Assessment History",
+      "description": "Returns recent pre-trade risk evaluation audit records.",
+      "tags": [
+        "Module 16 - Risk Management"
+      ],
+      "operation_id": "get_assessment_history_api_v1_risk_assessments_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "default": 20,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/risk/limits",
+      "summary": "Daily Risk Limit Usage",
+      "description": "Returns current daily simulated PnL, loss limit budget, and consecutive loss tracking.",
+      "tags": [
+        "Module 16 - Risk Management"
+      ],
+      "operation_id": "get_risk_limits_api_v1_risk_limits_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/risk/exposure",
+      "summary": "Simulated Exposure Status",
+      "description": "Returns open position count and total gross portfolio exposure.",
+      "tags": [
+        "Module 16 - Risk Management"
+      ],
+      "operation_id": "get_exposure_status_api_v1_risk_exposure_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/safety/status",
+      "summary": "Safety Control Status",
+      "description": "Returns current kill switch status, safety pause flags, and lockout conditions.",
+      "tags": [
+        "Module 16 - Safety & Kill Switch"
+      ],
+      "operation_id": "get_safety_status_api_v1_safety_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/safety/controls",
+      "summary": "Update Safety Controls",
+      "description": "Toggles fine-grained safety pause flags for alerts, opportunities, and risk assessment.",
+      "tags": [
+        "Module 16 - Safety & Kill Switch"
+      ],
+      "operation_id": "update_safety_controls_api_v1_safety_controls_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SafetyControlUpdateRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/safety/kill-switch",
+      "summary": "Activate Emergency Kill Switch",
+      "description": "Immediately trips the emergency kill switch, blocking confirmed opportunity alerts and risk approvals.",
+      "tags": [
+        "Module 16 - Safety & Kill Switch"
+      ],
+      "operation_id": "trip_kill_switch_api_v1_safety_kill_switch_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/KillSwitchRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/safety/resume",
+      "summary": "Manual Operations Resume",
+      "description": "Deactivates emergency kill switch after explicit manual acknowledgement and validation.",
+      "tags": [
+        "Module 16 - Safety & Kill Switch"
+      ],
+      "operation_id": "resume_operations_api_v1_safety_resume_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ResumeRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/operator/login",
+      "summary": "Operator Login",
+      "description": "Authenticates operator credentials and returns a secure bearer session token.",
+      "tags": [
+        "System Security - Operator Authentication"
+      ],
+      "operation_id": "login_api_v1_auth_operator_login_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/OperatorLoginRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/operator/logout",
+      "summary": "Operator Logout",
+      "description": "Revokes the active operator session token.",
+      "tags": [
+        "System Security - Operator Authentication"
+      ],
+      "operation_id": "logout_api_v1_auth_operator_logout_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/operator/me",
+      "summary": "Current Operator Profile",
+      "description": "Returns identity and role profile of authenticated operator.",
+      "tags": [
+        "System Security - Operator Authentication"
+      ],
+      "operation_id": "get_current_operator_profile_api_v1_auth_operator_me_get",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/morning-brief/latest",
+      "summary": "Get Latest Morning Market Brief",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "get_latest_morning_brief_api_v1_operations_morning_brief_latest_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/operations/morning-brief/generate",
+      "summary": "Generate Morning Market Brief",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "generate_morning_brief_api_v1_operations_morning_brief_generate_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MorningBriefGenerateRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/eod-summary/latest",
+      "summary": "Get Latest EOD Market Summary",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "get_latest_eod_summary_api_v1_operations_eod_summary_latest_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/operations/eod-summary/generate",
+      "summary": "Generate EOD Market Summary",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "generate_eod_summary_api_v1_operations_eod_summary_generate_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/EODSummaryGenerateRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/intraday-monitor/status",
+      "summary": "Get Intraday Monitor Telemetry",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "get_intraday_monitor_status_api_v1_operations_intraday_monitor_status_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/operations/intraday-monitor/cycle",
+      "summary": "Force Intraday Monitor Cycle Execution",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "force_intraday_monitor_cycle_api_v1_operations_intraday_monitor_cycle_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/jobs",
+      "summary": "List Operational Background Jobs",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "list_operational_jobs_api_v1_operations_jobs_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/jobs/history",
+      "summary": "Get Operational Job Execution History",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "get_job_execution_history_api_v1_operations_jobs_history_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "default": 50,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/operations/jobs/{job_id}/trigger",
+      "summary": "Trigger Operational Job Immediately",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "trigger_operational_job_api_v1_operations_jobs__job_id__trigger_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        {
+          "name": "force",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "default": true,
+            "title": "Force"
+          }
+        },
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/prediction-eval/latest",
+      "summary": "Get Multi-Horizon Prediction Evaluation",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "get_prediction_evaluation_api_v1_operations_prediction_eval_latest_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "default": "NIFTY 50",
+            "title": "Symbol"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/operations/prediction-eval/run",
+      "summary": "Run and Persist Multi-Horizon Prediction Accuracy Evaluation",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "run_prediction_evaluation_api_v1_operations_prediction_eval_run_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "symbols",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          }
+        },
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/journal",
+      "summary": "List Hypothetical Trading Journal Entries",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "list_journal_entries_api_v1_operations_journal_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "session_date",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Date"
+          }
+        },
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        {
+          "name": "direction",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 500,
+            "minimum": 1,
+            "default": 100,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/operations/journal",
+      "summary": "Create Hypothetical Trading Journal Entry",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "create_journal_entry_api_v1_operations_journal_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/TradingJournalEntryCreate"
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/journal/summary",
+      "summary": "Get Trading Journal Aggregate Performance Metrics",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "get_journal_summary_api_v1_operations_journal_summary_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "session_date",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Date"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/operations/journal/{entry_id}",
+      "summary": "Update Hypothetical Trading Journal Entry",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "update_journal_entry_api_v1_operations_journal__entry_id__put",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "entry_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Entry Id"
+          }
+        },
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/TradingJournalEntryUpdate"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/system-health",
+      "summary": "Get Operations and System Health Summary",
+      "description": "",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "get_operations_system_health_api_v1_operations_system_health_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/monitoring-dashboard",
+      "summary": "Get Comprehensive Operational Monitoring & Observability Dashboard",
+      "description": "Aggregates 14 dimensions: backend, frontend, database, scheduler, websockets, feeds, instruments, news, errors, disk, backups, simulated positions, and safety controls.",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "get_operational_monitoring_dashboard_api_v1_operations_monitoring_dashboard_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/operations/backup/create",
+      "summary": "Create Atomic SQLite Database Backup",
+      "description": "Generates an atomic online snapshot with PRAGMA integrity verification and SHA-256 checksum.",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "create_database_backup_api_v1_operations_backup_create_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BackupCreateRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payload"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/operations/backup/list",
+      "summary": "List Database Backups",
+      "description": "Lists all available backups with timestamps and file sizes.",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "list_database_backups_api_v1_operations_backup_list_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/operations/backup/verify",
+      "summary": "Verify Backup Integrity",
+      "description": "Performs PRAGMA integrity_check and SHA-256 checksum on specified backup file.",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "verify_backup_integrity_api_v1_operations_backup_verify_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/BackupVerifyRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/operations/backup/restore",
+      "summary": "Restore Database from Backup",
+      "description": "Restores database from specified backup. Restricted to ADMIN operator role.",
+      "tags": [
+        "Module 17 & 18 - Operations & Daily Intelligence"
+      ],
+      "operation_id": "restore_database_backup_api_v1_operations_backup_restore_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/BackupRestoreRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/strategies",
+      "summary": "List Strategies",
+      "description": "Lists configured trading strategies.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "list_strategies_api_v1_paper_trading_strategies_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "include_archived",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include archived strategies",
+            "default": false,
+            "title": "Include Archived"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper-trading/strategies",
+      "summary": "Create Strategy",
+      "description": "Creates a new user-defined strategy with version 1.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "create_strategy_api_v1_paper_trading_strategies_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StrategyCreate"
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/strategies/{strategy_id}",
+      "summary": "Get Strategy",
+      "description": "Fetches details of a specific strategy.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "get_strategy_api_v1_paper_trading_strategies__strategy_id__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "strategy_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Strategy Id"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/paper-trading/strategies/{strategy_id}",
+      "summary": "Update Strategy",
+      "description": "Updates strategy configuration; bumps version number if parameters are modified.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "update_strategy_api_v1_paper_trading_strategies__strategy_id__put",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "strategy_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Strategy Id"
+          }
+        },
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StrategyUpdate"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/paper-trading/strategies/{strategy_id}",
+      "summary": "Archive Strategy",
+      "description": "Archives a strategy (soft delete).",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "archive_strategy_api_v1_paper_trading_strategies__strategy_id__delete",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "strategy_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Strategy Id"
+          }
+        },
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper-trading/strategies/{strategy_id}/duplicate",
+      "summary": "Duplicate Strategy",
+      "description": "Duplicates an existing strategy.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "duplicate_strategy_api_v1_paper_trading_strategies__strategy_id__duplicate_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "strategy_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Strategy Id"
+          }
+        },
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StrategyDuplicateRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/strategies/{strategy_id}/versions",
+      "summary": "Get Strategy Versions",
+      "description": "Returns version audit history for a strategy.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "get_strategy_versions_api_v1_paper_trading_strategies__strategy_id__versions_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "strategy_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Strategy Id"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/signals",
+      "summary": "Get Active Signals",
+      "description": "Returns recent and active strategy signals.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "get_active_signals_api_v1_paper_trading_signals_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by instrument symbol",
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "strategy_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by strategy ID",
+            "title": "Strategy Id"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "default": 50,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper-trading/signals/evaluate",
+      "summary": "Evaluate Strategy Signals",
+      "description": "Triggers signal evaluation across active strategies.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "evaluate_strategy_signals_api_v1_paper_trading_signals_evaluate_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SignalEvaluationRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper-trading/signals/{signal_id}/invalidate",
+      "summary": "Invalidate Signal",
+      "description": "Marks an active signal as INVALIDATED.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "invalidate_signal_api_v1_paper_trading_signals__signal_id__invalidate_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "signal_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Signal Id"
+          }
+        },
+        {
+          "name": "reason",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Reason for invalidating signal",
+            "default": "Operator manual invalidation",
+            "title": "Reason"
+          }
+        },
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/orders",
+      "summary": "Get Orders",
+      "description": "Returns simulated orders in the order book.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "get_orders_api_v1_paper_trading_orders_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by order status",
+            "title": "Status"
+          }
+        },
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by symbol",
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "strategy_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by strategy ID",
+            "title": "Strategy Id"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "default": 50,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper-trading/orders",
+      "summary": "Submit Simulated Order",
+      "description": "Submits a new simulated order with realistic execution friction and pre-trade risk evaluation.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "submit_simulated_order_api_v1_paper_trading_orders_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SimulatedOrderCreate"
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/orders/{order_id}",
+      "summary": "Get Order By Id",
+      "description": "Fetches details for a specific simulated order.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "get_order_by_id_api_v1_paper_trading_orders__order_id__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "order_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Order Id"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/paper-trading/orders/{order_id}",
+      "summary": "Cancel Order",
+      "description": "Cancels an open or pending simulated order and releases reserved risk limits.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "cancel_order_api_v1_paper_trading_orders__order_id__delete",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "order_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Order Id"
+          }
+        },
+        {
+          "name": "reason",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Reason for cancellation",
+            "default": "Operator cancellation",
+            "title": "Reason"
+          }
+        },
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper-trading/orders/expire",
+      "summary": "Expire Orders",
+      "description": "Expires unfilled/partially filled simulated orders and releases risk reservations.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "expire_orders_api_v1_paper_trading_orders_expire_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/positions",
+      "summary": "Get Open Positions",
+      "description": "Returns all currently open simulated positions with real-time MTM.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "get_open_positions_api_v1_paper_trading_positions_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by symbol",
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "strategy_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by strategy ID",
+            "title": "Strategy Id"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper-trading/positions/{position_id}/close",
+      "summary": "Close Position Manually",
+      "description": "Manually closes an active simulated position (partially or fully).",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "close_position_manually_api_v1_paper_trading_positions__position_id__close_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "position_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Position Id"
+          }
+        },
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ClosePositionRequest"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper-trading/positions/square-off",
+      "summary": "Square Off All Positions",
+      "description": "Mandatory square-off for all open positions.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "square_off_all_positions_api_v1_paper_trading_positions_square_off_post",
+      "auth_required": "Bearer / Token",
+      "parameters": [
+        {
+          "name": "X-Operator-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Operator-Token"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/trades",
+      "summary": "Get Closed Trades",
+      "description": "Returns historical closed simulated trades with statutory ESTIMATED_NSE_v2 costs.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "get_closed_trades_api_v1_paper_trading_trades_get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "strategy_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by strategy ID",
+            "title": "Strategy Id"
+          }
+        },
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by symbol",
+            "title": "Symbol"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "default": 50,
+            "title": "Limit"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/portfolio",
+      "summary": "Get Portfolio Snapshot",
+      "description": "Returns current simulated portfolio capital, margin, and drawdown snapshot.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "get_portfolio_snapshot_api_v1_paper_trading_portfolio_get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper-trading/performance/{strategy_id}",
+      "summary": "Get Strategy Performance",
+      "description": "Returns comprehensive performance telemetry for a specific strategy.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "get_strategy_performance_api_v1_paper_trading_performance__strategy_id__get",
+      "auth_required": "None",
+      "parameters": [
+        {
+          "name": "strategy_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Strategy Id"
+          }
+        },
+        {
+          "name": "as_of_date",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by date YYYY-MM-DD",
+            "title": "As Of Date"
+          }
+        }
+      ],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper-trading/compare",
+      "summary": "Compare Strategies",
+      "description": "Contrasts multiple strategies side-by-side under identical cost assumptions.",
+      "tags": [
+        "Paper Trading & Strategies"
+      ],
+      "operation_id": "compare_strategies_api_v1_paper_trading_compare_post",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StrategyComparisonRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        },
+        "422": {
+          "description": "Validation Error",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/",
+      "summary": "Root",
+      "description": "",
+      "tags": [
+        "Root"
+      ],
+      "operation_id": "root__get",
+      "auth_required": "None",
+      "parameters": [],
+      "request_body": {},
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content_types": [
+            "application/json"
+          ]
+        }
+      }
+    }
+  ],
+  "websocket_routes": [],
+  "components": [
+    "AlertAcknowledgeRequest",
+    "AlertEvaluationRequest",
+    "AlertEvaluationResponse",
+    "AlertEventResponse",
+    "AlertListResponse",
+    "AlertResolveRequest",
+    "AlertRuleCreate",
+    "AlertRuleResponse",
+    "AlertRuleUpdate",
+    "AlertSchedulerStatusResponse",
+    "AlertSnoozeRequest",
+    "AlertStatsResponse",
+    "AlertStatusResponse",
+    "BacktestDatasetSchema",
+    "BacktestMetricsSchema",
+    "BacktestRunRequest",
+    "BacktestRunResponse",
+    "BacktestRunSummarySchema",
+    "BacktestStatusResponse",
+    "BacktestStrategyConfig",
+    "BacktestStrategyRecordSchema",
+    "BacktestTradeSchema",
+    "BackupCreateRequest",
+    "BackupItemResponse",
+    "BackupRestoreRequest",
+    "BackupVerifyRequest",
+    "BenchmarkComparisonSchema",
+    "BiasConfigSchema",
+    "BiasEvaluateRequest",
+    "BiasSystemStatusResponse",
+    "CandlePatternItem",
+    "CandlePatternsResponse",
+    "CandleSchema",
+    "CandlesQueryResponse",
+    "CategorySentimentItem",
+    "ClosePositionRequest",
+    "CostModelConfig",
+    "DailyMarketReportResponse",
+    "DataQualityLogSchema",
+    "DataQualitySummaryResponse",
+    "DatabaseHealthStatus",
+    "DetailedHealthResponse",
+    "EODSummaryGenerateRequest",
+    "EntityIntelligenceItem",
+    "EntityIntelligenceResponse",
+    "EquityPointSchema",
+    "EventGroupSummary",
+    "EventListResponse",
+    "ExpiryAnalysisResponse",
+    "ExpiryOverviewItem",
+    "FactorResultSchema",
+    "FlowSummaryResponse",
+    "FlowsListResponse",
+    "GlobalCueResponse",
+    "GlobalInstrumentListResponse",
+    "GlobalInstrumentSchema",
+    "GlobalMarketSummaryItem",
+    "GlobalMarketSummaryResponse",
+    "GlobalSnapshotListResponse",
+    "GlobalSnapshotSchema",
+    "GlobalSyncLogSchema",
+    "GlobalSyncLogsListResponse",
+    "GlobalSyncResponse",
+    "GlobalSystemStatusResponse",
+    "GreeksTableResponse",
+    "HTTPValidationError",
+    "HealthCheckResponse",
+    "HorizonAccuracySummary",
+    "HypotheticalTradeProposal",
+    "IVAnalysisResponse",
+    "IVSkewItem",
+    "ImpactAnalysisResponse",
+    "IndicatorPointSchema",
+    "IndicatorsQueryResponse",
+    "InstitutionalFlowSchema",
+    "InstrumentPaginationResponse",
+    "InstrumentRefreshResponse",
+    "InstrumentSchema",
+    "InstrumentSearchResponse",
+    "InstrumentSyncStatusResponse",
+    "IntelligenceSourceSchema",
+    "IntradayMonitorStatusResponse",
+    "KillSwitchRequest",
+    "LatestQuoteSchema",
+    "MarketBiasEvaluationResponse",
+    "MarketBiasHistoryItem",
+    "MarketBiasHistoryResponse",
+    "MarketEventSchema",
+    "MarketFeedStatusResponse",
+    "MarketScenarioSchema",
+    "MarketSentimentSummaryResponse",
+    "MarketStructureOverviewResponse",
+    "MaxPainPayoutItem",
+    "MaxPainResponse",
+    "ModuleStatusSchema",
+    "MonitoringDashboardResponse",
+    "MorningBriefGenerateRequest",
+    "NewsArticleListResponse",
+    "NewsArticleSchema",
+    "NewsDigestResponse",
+    "NewsSyncResponse",
+    "NewsSystemStatusResponse",
+    "OIAnalysisResponse",
+    "OperationsHealthSummary",
+    "OperatorLoginRequest",
+    "OperatorLoginResponse",
+    "OperatorLogoutResponse",
+    "OperatorUserSummary",
+    "OptionChainResponse",
+    "OptionChainRowSchema",
+    "OptionStrikeItemSchema",
+    "OptionsSimulationStatusResponse",
+    "PCRResponse",
+    "PivotsResponse",
+    "PortfolioSnapshotResponse",
+    "PredictionEvaluationItem",
+    "PredictionEvaluationSummaryResponse",
+    "ResumeRequest",
+    "RiskAssessmentResponse",
+    "RiskLimitUsageResponse",
+    "RiskProfileResponse",
+    "RiskProfileUpdate",
+    "RiskStatusResponse",
+    "SafetyControlStatusResponse",
+    "SafetyControlUpdateRequest",
+    "SchedulerControlRequest",
+    "SchedulerJobExecutionLogResponse",
+    "SchedulerJobItem",
+    "SchedulerTriggerRequest",
+    "SchedulerTriggerResponse",
+    "SignalEvaluationRequest",
+    "SimulatedOrderCreate",
+    "SimulatedOrderResponse",
+    "SimulatedPositionResponse",
+    "SimulatedTradeResponse",
+    "SimulationControlResponse",
+    "SourceRegistryResponse",
+    "SourceStatusDetail",
+    "SourceSyncLogSchema",
+    "SourceToggleRequest",
+    "StrategyComparisonRequest",
+    "StrategyComparisonResponse",
+    "StrategyCreate",
+    "StrategyDuplicateRequest",
+    "StrategyParametersSchema",
+    "StrategyPerformanceResponse",
+    "StrategyResponse",
+    "StrategySignalResponse",
+    "StrategyUpdate",
+    "StrategyVersionResponse",
+    "SupportResistanceResponse",
+    "SupportResistanceZone",
+    "SwingPoint",
+    "SyncLogsResponse",
+    "SystemOverviewSchema",
+    "TickerSentimentItem",
+    "TimeframeBiasSchema",
+    "TradingJournalEntryCreate",
+    "TradingJournalEntryResponse",
+    "TradingJournalEntryUpdate",
+    "TradingJournalSummary",
+    "TrendClassificationResponse",
+    "UpstoxAuthCallbackResponse",
+    "UpstoxAuthStatusResponse",
+    "UpstoxAuthUrlResponse",
+    "UpstoxLogoutResponse",
+    "ValidationError",
+    "WalkForwardResponse",
+    "WalkForwardWindowResult"
+  ]
+}
