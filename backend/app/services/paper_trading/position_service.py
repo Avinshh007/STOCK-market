@@ -109,6 +109,14 @@ class SimulatedPositionService:
             return
 
         # Open New Position
+        from backend.app.services.paper_trading.options_risk import OptionsRiskManager
+        if OptionsRiskManager.is_option_contract(order.symbol, db=db) and pos_direction == "SHORT":
+            app_logger.error(
+                "Defense-in-depth safety: Blocked illegal short option position creation for order {}: symbol={}, direction={}",
+                order.order_id, order.symbol, pos_direction
+            )
+            return
+
         # Determine SL and TP from strategy configuration if available
         sl_points = 30.0
         tp_ratio = 2.0

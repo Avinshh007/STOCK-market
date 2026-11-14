@@ -45,6 +45,7 @@ from backend.app.services.historical_data_service import HistoricalDataService
 from backend.app.services.data_freshness_service import DataFreshnessService
 from backend.app.services.simulated_feed_service import simulated_feed
 from backend.app.services.backtest.cost_model import SEGMENT_TARIFFS
+from backend.app.services.paper_trading.options_risk import OptionsRiskManager
 
 
 class SimulatedExecutionEngine:
@@ -106,7 +107,13 @@ class SimulatedExecutionEngine:
         """
         Validates, gates, and creates a new simulated order.
         Submits through pre-trade risk evaluation before accepting into order book.
+        Thread-safe under OptionsRiskManager execution lock.
         """
+        with OptionsRiskManager.get_execution_lock():
+            return cls._submit_order_internal(db=db, payload=payload)
+
+    @classmethod
+    def _submit_order_internal(cls, db: Session, payload: SimulatedOrderCreate) -> SimulatedOrderResponse:
         now = datetime.now(timezone.utc)
 
         # 1. Idempotency Check
@@ -125,6 +132,18 @@ class SimulatedExecutionEngine:
         if not meta.get("found"):
             raise BadRequestError(
                 f"Simulated execution rejected: {meta.get('rejection_reason', 'Instrument metadata not found in Instrument Master.')}"
+            )
+
+        # Options-Specific Execution Safety & Long-Options-Only Guardrails (Stage 1)
+        is_option = OptionsRiskManager.is_option_contract(payload.symbol, meta, db)
+        if is_option:
+            # Validate option contract specifications (lot size, tick size, expiry, exchange)
+            OptionsRiskManager.validate_option_contract(
+                db=db, symbol=payload.symbol, meta=meta, quantity=payload.quantity, price=payload.price
+            )
+            # Enforce Long-Options-Only rule (reject short opening orders and reversals)
+            OptionsRiskManager.validate_order_direction(
+                db=db, symbol=payload.symbol, direction=payload.direction, quantity=payload.quantity, meta=meta
             )
         if meta.get("expiry"):
             exp_dt = meta["expiry"]
@@ -163,6 +182,11 @@ class SimulatedExecutionEngine:
             last_candle = candles[-1] if candles else None
 
         current_market_price = float(last_candle.close) if last_candle else 24000.0
+
+        # For options without direct candle records, resolve realistic premium proxy
+        if is_option and (not last_candle or current_market_price > 1000.0):
+            current_market_price = OptionsRiskManager.estimate_option_premium(db, payload.symbol, meta)
+
         last_candle_time = getattr(last_candle, "timestamp", now) if last_candle else now
         freshness_cat = "MARKET_QUOTES" if getattr(last_candle, "is_quote", False) else "CANDLES_HTF"
         freshness_eval = DataFreshnessService.evaluate_freshness(freshness_cat, last_candle_time)
@@ -172,7 +196,7 @@ class SimulatedExecutionEngine:
         if feed_interrupted:
             raise BadRequestError("Simulated execution rejected: Market feed is disconnected or interrupted.")
 
-        feed_connected = getattr(simulated_feed, "is_running", False) or (last_candle is not None)
+        feed_connected = getattr(simulated_feed, "is_running", False) or (last_candle is not None) or is_option
         if not feed_connected:
             raise BadRequestError("Simulated execution rejected: Market feed is disconnected.")
         if is_stale:
@@ -184,6 +208,16 @@ class SimulatedExecutionEngine:
         ref_price = round(round((payload.price or current_market_price) / tick_size) * tick_size, 2)
         est_stop_loss = round(round((ref_price * (0.99 if payload.direction == "BUY" else 1.01)) / tick_size) * tick_size, 2)
         est_target = round(round((ref_price * (1.02 if payload.direction == "BUY" else 0.98)) / tick_size) * tick_size, 2)
+
+        # Options-Specific ₹30,000 Simultaneous Premium Exposure Cap Check
+        if is_option:
+            OptionsRiskManager.validate_premium_exposure(
+                db=db,
+                symbol=payload.symbol,
+                direction=payload.direction,
+                quantity=payload.quantity,
+                estimated_premium=ref_price,
+            )
 
         # 4. Pre-Trade Risk Gate Evaluation (Phase 9 Integration)
         profile = db.query(RiskProfile).filter(RiskProfile.is_active == True).first()
@@ -274,6 +308,7 @@ class SimulatedExecutionEngine:
 
         # If MARKET order, execute fill immediately against simulated feed price
         if payload.order_type == "MARKET":
+            effective_mkt_price = payload.price or current_market_price
             if freeze_qty and freeze_qty > 0 and payload.quantity > freeze_qty and payload.allow_freeze_split:
                 total_qty = payload.quantity
                 slice_total = (total_qty + freeze_qty - 1) // freeze_qty
@@ -288,7 +323,7 @@ class SimulatedExecutionEngine:
                     cls._execute_fill(
                         db=db,
                         order=order,
-                        market_price=current_market_price,
+                        market_price=effective_mkt_price,
                         timestamp=now,
                         fill_qty=slice_sz,
                         spread_bps=payload.spread_bps_override,
@@ -311,7 +346,7 @@ class SimulatedExecutionEngine:
                 cls._execute_fill(
                     db=db,
                     order=order,
-                    market_price=current_market_price,
+                    market_price=effective_mkt_price,
                     timestamp=now,
                     fill_qty=payload.quantity,
                     spread_bps=payload.spread_bps_override,
@@ -430,6 +465,11 @@ class SimulatedExecutionEngine:
     @classmethod
     def cancel_order(cls, db: Session, order_id: str, reason: str = "User requested cancellation") -> SimulatedOrderResponse:
         """Cancels an open, pending, or partially filled order and releases pro-rata risk reservations atomically at database level."""
+        with OptionsRiskManager.get_execution_lock():
+            return cls._cancel_order_internal(db=db, order_id=order_id, reason=reason)
+
+    @classmethod
+    def _cancel_order_internal(cls, db: Session, order_id: str, reason: str = "User requested cancellation") -> SimulatedOrderResponse:
         now = datetime.now(timezone.utc)
         # Atomic database conditional status update prevents concurrent double-cancellation across processes
         stmt = (

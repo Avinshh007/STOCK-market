@@ -31,12 +31,14 @@ from backend.app.schemas.paper_trading import (
     StrategyPerformanceResponse,
     StrategyComparisonRequest,
     StrategyComparisonResponse,
+    OptionsExposureResponse,
 )
 from backend.app.services.paper_trading.strategy_service import StrategyService
 from backend.app.services.paper_trading.signal_engine import StrategySignalEngine
 from backend.app.services.paper_trading.execution_engine import SimulatedExecutionEngine
 from backend.app.services.paper_trading.position_service import SimulatedPositionService
 from backend.app.services.paper_trading.analytics_service import PaperTradingAnalyticsService
+from backend.app.services.paper_trading.options_risk import OptionsRiskManager
 from backend.app.services.risk.risk_service import RiskService
 
 router = APIRouter()
@@ -277,3 +279,11 @@ def get_strategy_performance(
 def compare_strategies(payload: StrategyComparisonRequest, db: Session = Depends(get_db)):
     """Contrasts multiple strategies side-by-side under identical cost assumptions."""
     return PaperTradingAnalyticsService.compare_strategies(db=db, strategy_ids=payload.strategy_ids)
+
+
+# --- Options Execution Safety & Exposure Endpoints (Stage 1) ---
+
+@router.get("/options/exposure", response_model=OptionsExposureResponse)
+def get_options_exposure(db: Session = Depends(get_db)):
+    """Returns current options simultaneous premium exposure, reserved budget, and limits."""
+    return OptionsRiskManager.calculate_options_exposure(db=db)

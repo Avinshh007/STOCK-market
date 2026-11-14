@@ -360,3 +360,16 @@ class StrategyComparisonResponse(BaseModel):
         "Strictly segregated from historical backtesting and live broker executions. "
         "Sample sizes under 15 trades are flagged as INSUFFICIENT_SAMPLE."
     )
+
+
+class OptionsExposureResponse(BaseModel):
+    """Real-time options simultaneous premium exposure and capital reservation telemetry."""
+    model_config = ConfigDict(from_attributes=True)
+
+    max_allowed_exposure: float
+    total_committed_exposure: float
+    positions_exposure: float
+    orders_reserved_exposure: float
+    available_exposure: float
+    open_options_positions_count: int
+    pending_options_orders_count: int
