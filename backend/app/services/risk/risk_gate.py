@@ -159,12 +159,14 @@ class IndependentRiskGate:
         # Gate 7: Consecutive Loss Lockout Check
         # -------------------------------------------------------------
         if usage.consecutive_losses >= profile.max_consecutive_losses or usage.is_lockout_active:
-            if usage.lockout_until and usage.lockout_until > now:
-                rem_mins = (usage.lockout_until - now).total_seconds() / 60.0
-                rejection_reasons.append(
-                    f"Consecutive loss lockout active: {usage.consecutive_losses} consecutive losses. Cooldown remaining: {rem_mins:.1f} minutes."
-                )
-                return "BLOCKED_CONSECUTIVE_LOSS_LOCKOUT", rejection_reasons, sizing
+            if usage.lockout_until:
+                lockout_dt = usage.lockout_until if usage.lockout_until.tzinfo else usage.lockout_until.replace(tzinfo=timezone.utc)
+                if lockout_dt > now:
+                    rem_mins = (lockout_dt - now).total_seconds() / 60.0
+                    rejection_reasons.append(
+                        f"Consecutive loss lockout active: {usage.consecutive_losses} consecutive losses. Cooldown remaining: {rem_mins:.1f} minutes."
+                    )
+                    return "BLOCKED_CONSECUTIVE_LOSS_LOCKOUT", rejection_reasons, sizing
 
         # -------------------------------------------------------------
         # Gate 8: Concurrent Open Positions & Total Exposure

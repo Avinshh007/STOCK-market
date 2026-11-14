@@ -258,18 +258,28 @@ def main():
     print("\n--- Phase 5: Regression Verification Across R1 - R7 ---")
 
     sys_stat = api_get("/system/overview")
-    print(f"[OK] R3 System Architecture Overview: Total Modules {sys_stat.get('total_modules')}, Health: {sys_stat.get('overall_health')}")
+    assert sys_stat.get("system_status") is not None, "System status must not be None"
+    assert sys_stat.get("total_modules") == 22, "Expected 22 total modules"
+    print(f"[OK] R3 System Architecture Overview: Total Modules {sys_stat.get('total_modules')}, Health: '{sys_stat.get('system_status')}'")
 
     opt = api_get("/options/chain", params={"symbol": "NIFTY 50"}, token=token)
-    print(f"[OK] R5 Option Chain: PCR {opt.get('summary', {}).get('put_call_ratio')}, Max Pain ₹{opt.get('summary', {}).get('max_pain')}")
+    assert opt.get("pcr_oi") is not None, "Options PCR(OI) must not be None"
+    assert opt.get("max_pain") is not None, "Options Max Pain must not be None"
+    assert opt.get("atm_strike") is not None, "Options ATM strike must not be None"
+    print(f"[OK] R5 Option Chain: PCR(OI) {opt.get('pcr_oi')}, Max Pain ₹{opt.get('max_pain')}, ATM ₹{opt.get('atm_strike')}")
 
     glob = api_get("/global/summary", token=token)
+    assert len(glob.get("us_indices", [])) >= 3, "Expected at least 3 US indices"
     print(f"[OK] R6 Global Cues: US Indices {len(glob.get('us_indices', []))}")
 
     bias = api_get("/bias/latest", params={"symbol": "NIFTY 50"}, token=token)
-    print(f"[OK] R6 Market Bias: Score {bias.get('bias_score')}, Classification: '{bias.get('classification')}'")
+    assert bias.get("combined_score") is not None, "Market bias combined_score must not be None"
+    assert bias.get("bias_classification") is not None, "Market bias bias_classification must not be None"
+    assert len(bias.get("factors", [])) == 7, "Expected 7 evaluation factors"
+    print(f"[OK] R6 Market Bias: Score {bias.get('combined_score')}, Classification: '{bias.get('bias_classification')}'")
 
     risk = api_get("/risk/limits", token=token)
+    assert risk.get("remaining_daily_loss_allowance") is not None, "Risk daily allowance must not be None"
     print(f"[OK] R7 Risk Controls: Remaining Daily Loss Allowance ₹{risk.get('remaining_daily_loss_allowance', 0):,.0f}, Lockout Active: {risk.get('is_lockout_active')}")
 
     print("\n" + "=" * 70)
