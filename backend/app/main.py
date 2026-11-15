@@ -43,7 +43,21 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         app_logger.error("Failed to start background alert scheduler: {}", exc)
 
+    # Start automated intraday options monitoring service (Stage 2.5)
+    try:
+        from backend.app.services.paper_trading.options_monitor_service import options_monitor
+        options_monitor.start_monitoring()
+    except Exception as exc:
+        app_logger.error("Failed to start automated intraday options monitor: {}", exc)
+
     yield
+
+    # Shutdown automated intraday options monitor
+    try:
+        from backend.app.services.paper_trading.options_monitor_service import options_monitor
+        options_monitor.stop_monitoring()
+    except Exception as exc:
+        app_logger.error("Failed to cleanly stop options monitor: {}", exc)
 
     # Shutdown background alert scheduler
     try:

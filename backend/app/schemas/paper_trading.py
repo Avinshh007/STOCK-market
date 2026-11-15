@@ -405,6 +405,7 @@ class OptionContractSelectionResponse(BaseModel):
     tick_size: Optional[float] = 0.05
     premium_source: str
     data_provenance: str = "SIMULATED"
+    is_synthetic: bool = False
     liquidity_checks: Dict[str, Any] = Field(default_factory=dict)
     selection_rationale: str
     rejection_reasons: List[str] = Field(default_factory=list)
@@ -467,4 +468,34 @@ class IntradayTradeEvaluationResponse(BaseModel):
     positions_evaluated: int
     positions_exited: int
     trades_evaluated: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class OptionsMonitorStatusResponse(BaseModel):
+    """Real-time operational status and telemetry for Automated Intraday Options Monitoring."""
+    status: str  # RUNNING, STANDBY, DEGRADED, STOPPED
+    is_leader: bool
+    worker_id: str
+    monitoring_interval_seconds: float
+    price_refresh_cadence_seconds: float
+    session_status: str  # ACTIVE, CLOSED_PRE_MARKET, CLOSED_POST_MARKET, NON_TRADING_DAY, FORCE_SIMULATED
+    data_freshness_status: str  # FRESH, STALE, FEED_UNAVAILABLE
+    data_provenance: str  # OFFICIAL_MASTER, SIMULATED, SYNTHETIC
+    open_positions_monitored: int
+    positions_exited_total: int
+    last_evaluation_timestamp: Optional[datetime] = None
+    next_evaluation_timestamp: Optional[datetime] = None
+    last_price_update_timestamp: Optional[datetime] = None
+    active_rules: Dict[str, Any] = Field(default_factory=dict)
+    latest_trigger: Optional[Dict[str, Any]] = None
+    stale_feed_warning: Optional[str] = None
+    last_error: Optional[str] = None
+    positions_detail: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class OptionsMonitorControlRequest(BaseModel):
+    """Control payload for adjusting Automated Monitoring Service state."""
+    action: str  # START, STOP, PAUSE, RESUME, FORCE_EVALUATE
+    monitoring_interval_seconds: Optional[float] = None
+    mode_override: Optional[str] = None  # AUTO, FORCE_ACTIVE, PAUSED
+
 

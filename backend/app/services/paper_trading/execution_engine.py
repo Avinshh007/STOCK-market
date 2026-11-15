@@ -602,11 +602,13 @@ class SimulatedExecutionEngine:
                 cls._log_event(db, order.order_id, "STARTUP_RECOVERY", {"preserved_status": order.status})
                 recovered_orders += 1
 
-        # Recover open positions
+        # Recover open positions preserving persisted trailing and safety status
         open_positions = db.query(SimulatedPosition).filter(SimulatedPosition.status == "OPEN").all()
         for pos in open_positions:
-            pos.safety_status = "NORMAL"
-            pos.mtm_status = "VALID"
+            if not pos.safety_status:
+                pos.safety_status = "NORMAL"
+            if not pos.mtm_status:
+                pos.mtm_status = "VALID"
 
         db.commit()
         app_logger.info(

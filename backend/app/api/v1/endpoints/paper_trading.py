@@ -38,6 +38,8 @@ from backend.app.schemas.paper_trading import (
     IntradayStrategyConfigUpdate,
     IntradayOptionTradeItem,
     IntradayTradeEvaluationResponse,
+    OptionsMonitorStatusResponse,
+    OptionsMonitorControlRequest,
 )
 from backend.app.services.paper_trading.strategy_service import StrategyService
 from backend.app.services.paper_trading.signal_engine import StrategySignalEngine
@@ -46,6 +48,7 @@ from backend.app.services.paper_trading.position_service import SimulatedPositio
 from backend.app.services.paper_trading.analytics_service import PaperTradingAnalyticsService
 from backend.app.services.paper_trading.options_risk import OptionsRiskManager
 from backend.app.services.paper_trading.intraday_options_strategy import IntradayOptionsStrategyService
+from backend.app.services.paper_trading.options_monitor_service import options_monitor
 from backend.app.services.risk.risk_service import RiskService
 
 router = APIRouter()
@@ -362,4 +365,36 @@ def evaluate_intraday_option_trades(
 def get_active_intraday_option_trades(db: Session = Depends(get_db)):
     """Returns active intraday option trades with net P&L after ESTIMATED_NSE_v2 costs and trailing stops."""
     return IntradayOptionsStrategyService.get_active_intraday_trades(db=db)
+
+
+@router.get("/options/monitor/status", response_model=OptionsMonitorStatusResponse)
+def get_options_monitor_status(db: Session = Depends(get_db)):
+    """
+    Returns real-time operational status for the Automated Intraday Options Monitoring Service:
+    - Status: RUNNING, STANDBY, DEGRADED, STOPPED
+    - Leader election status & worker process ID
+    - Cadence (monitoring interval vs price refresh frequency)
+    - Data freshness & provenance
+    - Monitored positions count, active protective thresholds, and latest triggers.
+    """
+    return options_monitor.get_status(db=db)
+
+
+@router.post("/options/monitor/control", response_model=OptionsMonitorStatusResponse)
+def control_options_monitor(
+    payload: OptionsMonitorControlRequest,
+    current_op: OperatorUser = Depends(require_operator),
+    db: Session = Depends(get_db),
+):
+    """
+    Operator control endpoint to start, stop, pause, resume, adjust interval, or force evaluation.
+    Requires operator administrative authorization.
+    """
+    return options_monitor.control_monitor(
+        action=payload.action,
+        monitoring_interval_seconds=payload.monitoring_interval_seconds,
+        mode_override=payload.mode_override,
+        db=db,
+    )
+
 

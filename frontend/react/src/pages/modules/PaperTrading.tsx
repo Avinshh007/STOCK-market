@@ -42,6 +42,7 @@ import type {
   OptionContractSelectionResponse,
   IntradayStrategyConfig,
   IntradayOptionTradeItem,
+  OptionsMonitorStatus,
 } from '@/types/paperTrading'
 
 type PaperTab = 'positions_orders' | 'intraday_options' | 'strategies_signals' | 'journal' | 'cost_model'
@@ -69,6 +70,7 @@ export const PaperTrading: React.FC = () => {
   const [selectingContract, setSelectingContract] = useState<boolean>(false)
   const [evaluatingTrades, setEvaluatingTrades] = useState<boolean>(false)
   const [normalTargetInput, setNormalTargetInput] = useState<number>(1500)
+  const [monitorStatus, setMonitorStatus] = useState<OptionsMonitorStatus | null>(null)
 
   // Loading & Action states
   const [refreshing, setRefreshing] = useState<boolean>(false)
@@ -126,6 +128,7 @@ export const PaperTrading: React.FC = () => {
         exposureRes,
         stratCfgRes,
         optTradesRes,
+        monStatusRes,
       ] = await Promise.all([
         apiClient.get<PortfolioSnapshotResponse>('/paper-trading/portfolio'),
         apiClient.get<SimulatedPositionItem[]>('/paper-trading/positions'),
@@ -138,6 +141,7 @@ export const PaperTrading: React.FC = () => {
         apiClient.get<OptionsExposureResponse>('/paper-trading/options/exposure'),
         apiClient.get<IntradayStrategyConfig>('/paper-trading/options/strategy-config'),
         apiClient.get<IntradayOptionTradeItem[]>('/paper-trading/options/active-trades'),
+        apiClient.get<OptionsMonitorStatus>('/paper-trading/options/monitor/status'),
       ])
 
       setPortfolio(portRes.data)
@@ -154,6 +158,7 @@ export const PaperTrading: React.FC = () => {
         setNormalTargetInput(stratCfgRes.data.normal_profit_target)
       }
       setActiveOptionTrades(optTradesRes.data || [])
+      setMonitorStatus(monStatusRes.data)
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } }; message?: string }
       setErrorMessage(e.response?.data?.detail || e.message || 'Failed to fetch paper trading telemetry')
@@ -165,6 +170,24 @@ export const PaperTrading: React.FC = () => {
   useEffect(() => {
     fetchAllData()
   }, [fetchAllData])
+
+  // Real-time polling for options monitor and trades when tab is active
+  useEffect(() => {
+    if (activeTab !== 'intraday_options') return
+    const timer = setInterval(async () => {
+      try {
+        const [monRes, tradesRes] = await Promise.all([
+          apiClient.get<OptionsMonitorStatus>('/paper-trading/options/monitor/status'),
+          apiClient.get<IntradayOptionTradeItem[]>('/paper-trading/options/active-trades'),
+        ])
+        setMonitorStatus(monRes.data)
+        setActiveOptionTrades(tradesRes.data || [])
+      } catch {
+        // Silently tolerate background poll blips
+      }
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [activeTab])
 
   const handleRefresh = () => {
     setRefreshing(true)
@@ -1368,6 +1391,134 @@ export const PaperTrading: React.FC = () => {
             )}
           </Card>
 
+          {/* Stage 2.5: Automated Intraday Paper-Trade Monitoring & Protection Panel */}
+          <Card className="p-4 border-border/40 bg-card/40 space-y-3">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-2 border-b border-border/30">
+              <div className="flex items-center gap-2.5">
+                <div className="p-1.5 rounded-md bg-primary/10 border border-primary/20 text-primary">
+                  <Cpu className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Automated Intraday Options Monitoring & Protection
+                    </h3>
+                    {monitorStatus?.status === 'RUNNING' && (
+                      <span className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                        RUNNING (ACTIVE LEADER)
+                      </span>
+                    )}
+                    {monitorStatus?.status === 'STANDBY' && (
+                      <span className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                        STANDBY FOLLOWER
+                      </span>
+                    )}
+                    {monitorStatus?.status === 'DEGRADED' && (
+                      <span className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                        <AlertTriangle className="h-3 w-3" />
+                        DEGRADED (STALE FEED)
+                      </span>
+                    )}
+                    {monitorStatus?.status === 'STOPPED' && (
+                      <span className="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-destructive/15 text-destructive border border-destructive/30">
+                        STOPPED
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-0.5 font-mono">
+                    Autonomous worker: {monitorStatus?.worker_id || 'opt_mon'} | Multi-Process Safe | Evaluates without UI interaction
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs font-mono">
+                <Badge variant="outline" className="border-border/40 text-[11px] gap-1">
+                  <Clock className="h-3 w-3 text-muted-foreground" />
+                  Cadence: {monitorStatus?.monitoring_interval_seconds ?? 2.0}s loop (ticks: {monitorStatus?.price_refresh_cadence_seconds ?? 1.0}s)
+                </Badge>
+                <Badge variant="outline" className="border-border/40 text-[11px] gap-1">
+                  Data: {monitorStatus?.data_provenance ?? 'SIMULATED'} ({monitorStatus?.data_freshness_status ?? 'FRESH'})
+                </Badge>
+              </div>
+            </div>
+
+            {/* Stale Feed Warning Banner if DEGRADED */}
+            {monitorStatus?.stale_feed_warning && (
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs flex items-start gap-2 text-amber-400">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-semibold">Protective Exit Evaluation Suspended (Stale Data Protection)</div>
+                  <div className="text-[11px] text-amber-400/90 mt-0.5">{monitorStatus.stale_feed_warning}</div>
+                </div>
+              </div>
+            )}
+
+            {/* Operational Telemetry Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+              <div className="p-2.5 rounded-lg bg-card/60 border border-border/30">
+                <span className="text-[10px] font-mono text-muted-foreground block uppercase">Monitored Positions</span>
+                <span className="text-base font-semibold font-mono text-foreground">
+                  {monitorStatus?.open_positions_monitored ?? activeOptionTrades.length}
+                </span>
+                <span className="text-[10px] text-muted-foreground block mt-0.5">
+                  Exits Total: {monitorStatus?.positions_exited_total ?? 0}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-card/60 border border-border/30">
+                <span className="text-[10px] font-mono text-muted-foreground block uppercase">Planned Hard Loss</span>
+                <span className="text-base font-semibold font-mono text-rose-400">
+                  -₹{(monitorStatus?.active_rules.planned_per_trade_loss ?? 500).toFixed(2)}
+                </span>
+                <span className="text-[10px] text-rose-400/80 block mt-0.5">
+                  Locked Invariant
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-card/60 border border-border/30">
+                <span className="text-[10px] font-mono text-muted-foreground block uppercase">Targets & Cap</span>
+                <span className="text-sm font-semibold font-mono text-emerald-400 block">
+                  +₹{(monitorStatus?.active_rules.normal_profit_target ?? 1500).toFixed(0)} / +₹{(monitorStatus?.active_rules.exceptional_profit_cap ?? 4000).toFixed(0)}
+                </span>
+                <span className="text-[10px] text-muted-foreground block mt-0.5">
+                  Normal / Momentum Cap
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-card/60 border border-border/30">
+                <span className="text-[10px] font-mono text-muted-foreground block uppercase">Session & Cutoffs</span>
+                <span className="text-xs font-semibold font-mono text-foreground block truncate">
+                  {monitorStatus?.session_status || 'REGULAR'}
+                </span>
+                <span className="text-[10px] text-muted-foreground block mt-0.5">
+                  Entry: {monitorStatus?.active_rules.entry_cutoff_ist ?? '15:00'} | Cutoff: {monitorStatus?.active_rules.exit_cutoff_ist ?? '15:15'} IST
+                </span>
+              </div>
+            </div>
+
+            {/* Latest Automated Trigger Banner if any */}
+            {monitorStatus?.latest_trigger && (
+              <div className="p-2.5 rounded bg-muted/20 border border-border/30 text-xs flex items-center justify-between font-mono">
+                <span className="text-muted-foreground flex items-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                  Latest Autonomous Exit:
+                  <strong className="text-foreground">{monitorStatus.latest_trigger.symbol}</strong>
+                  via
+                  <Badge variant="neutral" className="text-[10px]">
+                    {monitorStatus.latest_trigger.exit_reason}
+                  </Badge>
+                </span>
+                <span className={monitorStatus.latest_trigger.net_pnl >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                  Net P&L: ₹{monitorStatus.latest_trigger.net_pnl.toFixed(2)}
+                </span>
+              </div>
+            )}
+          </Card>
+
           {/* 3. Active Intraday Option Positions & Trade Management Table */}
           <div className="space-y-3">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1391,9 +1542,10 @@ export const PaperTrading: React.FC = () => {
                   onClick={handleEvaluateExits}
                   disabled={evaluatingTrades}
                   className="flex items-center gap-1.5 text-xs font-mono"
+                  title="Supervised manual evaluation for test triggers"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${evaluatingTrades ? 'animate-spin' : ''}`} />
-                  Evaluate Risk Exits & Momentum
+                  Evaluate Now (Supervised Test)
                 </Button>
               </div>
             </div>

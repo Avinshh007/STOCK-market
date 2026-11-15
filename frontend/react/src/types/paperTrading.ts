@@ -234,6 +234,7 @@ export interface OptionContractSelectionResponse {
   tick_size?: number | null
   premium_source: string
   data_provenance: string
+  is_synthetic?: boolean
   liquidity_checks: Record<string, unknown>
   selection_rationale: string
   rejection_reasons: string[]
@@ -285,3 +286,52 @@ export interface IntradayTradeEvaluationResponse {
   positions_exited: number
   trades_evaluated: Array<Record<string, unknown>>
 }
+
+export interface OptionsMonitorStatus {
+  status: 'RUNNING' | 'STANDBY' | 'DEGRADED' | 'STOPPED'
+  is_leader: boolean
+  worker_id: string
+  monitoring_interval_seconds: number
+  price_refresh_cadence_seconds: number
+  session_status: string
+  data_freshness_status: 'FRESH' | 'STALE' | 'FEED_UNAVAILABLE'
+  data_provenance: string
+  open_positions_monitored: number
+  positions_exited_total: number
+  last_evaluation_timestamp: string | null
+  next_evaluation_timestamp: string | null
+  last_price_update_timestamp: string | null
+  active_rules: {
+    planned_per_trade_loss: number
+    normal_profit_target: number
+    exceptional_profit_cap: number
+    trailing_stop_enabled: boolean
+    trailing_stop_distance_points: number
+    entry_cutoff_ist: string
+    exit_cutoff_ist: string
+    failsafe_eod_cutoff_ist: string
+  }
+  latest_trigger?: {
+    position_id: string
+    symbol: string
+    action: string
+    exit_reason: string
+    net_pnl: number
+  } | null
+  stale_feed_warning?: string | null
+  last_error?: string | null
+  positions_detail: Array<{
+    position_id: string
+    symbol: string
+    quantity: number
+    entry_price: number
+    current_price: number
+    highest_price_seen: number
+    trailing_stop_price?: number | null
+    gross_pnl: number
+    net_pnl: number
+    mode: string
+    safety_status: string
+  }>
+}
+

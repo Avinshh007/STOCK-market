@@ -256,6 +256,33 @@ class IntradayOptionsStrategyService:
             lot_size = db_inst.lot_size or lot_size
             tick_size = db_inst.tick_size or tick_size
             prem_source = "OFFICIAL_INSTRUMENT_MASTER_AND_GREEKS"
+            data_prov = "SIMULATED"
+            is_synth = False
+
+            # Metadata validation
+            if not db_inst.expiry or (lot_size is not None and lot_size <= 0) or (tick_size is not None and tick_size <= 0):
+                rejection_reason = f"Option contract '{tradingsymbol}' has invalid metadata in master: expiry={db_inst.expiry}, lot_size={lot_size}, tick_size={tick_size}."
+                return OptionContractSelectionResponse(
+                    decision="NO_TRADE",
+                    status="INVALID_CONTRACT_METADATA",
+                    selected_contract=tradingsymbol,
+                    underlying_symbol=underlying_symbol,
+                    target_option_type=target_type,
+                    bias_classification=bias_class,
+                    combined_score=combined_score,
+                    strike=best_strike,
+                    expiry=None,
+                    delta=round(best_delta, 3),
+                    ltp=round(best_ltp, 2),
+                    lot_size=lot_size,
+                    tick_size=tick_size,
+                    premium_source=prem_source,
+                    data_provenance=data_prov,
+                    is_synthetic=False,
+                    liquidity_checks={"valid_metadata": False},
+                    selection_rationale=rejection_reason,
+                    rejection_reasons=[rejection_reason],
+                )
 
             # Expiry validation
             if db_inst.expiry:
@@ -277,17 +304,20 @@ class IntradayOptionsStrategyService:
                         lot_size=lot_size,
                         tick_size=tick_size,
                         premium_source=prem_source,
-                        data_provenance="SIMULATED",
+                        data_provenance=data_prov,
+                        is_synthetic=False,
                         liquidity_checks={"expired": True},
                         selection_rationale=rejection_reason,
                         rejection_reasons=[rejection_reason],
                     )
         else:
-            # Construct standard tradingsymbol: e.g. NIFTY24DEC24500CE
+            # Construct standard tradingsymbol aligned with actual target expiry date
             prefix = "BANKNIFTY" if "BANK" in sym_clean else "NIFTY"
-            exp_code = "24DEC"
+            exp_code = nearest_expiry.strftime("%y%b").upper()
             tradingsymbol = f"{prefix}{exp_code}{int(best_strike)}{target_type}"
             prem_source = "BLACK_SCHOLES_SYNTHETIC"
+            data_prov = "SYNTHETIC"
+            is_synth = True
 
             # Check if strict master validation requires db record
             if not allow_synthetic:
@@ -307,7 +337,8 @@ class IntradayOptionsStrategyService:
                     lot_size=lot_size,
                     tick_size=tick_size,
                     premium_source=prem_source,
-                    data_provenance="SIMULATED",
+                    data_provenance=data_prov,
+                    is_synthetic=True,
                     liquidity_checks={"master_found": False},
                     selection_rationale=rejection_reason,
                     rejection_reasons=[rejection_reason],
@@ -349,6 +380,7 @@ class IntradayOptionsStrategyService:
             tick_size=tick_size,
             premium_source=prem_source,
             data_provenance=data_prov,
+            is_synthetic=is_synth,
             liquidity_checks=liquidity_checks,
             selection_rationale=selection_rationale,
             rejection_reasons=[],
