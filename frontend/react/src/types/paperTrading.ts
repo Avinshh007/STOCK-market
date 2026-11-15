@@ -235,6 +235,14 @@ export interface OptionContractSelectionResponse {
   premium_source: string
   data_provenance: string
   is_synthetic?: boolean
+  instrument_master_verified?: boolean
+  price_source?: string
+  quote_freshness?: string
+  quote_age_seconds?: number | null
+  data_source_provenance?: string
+  exchange_provenance?: string
+  expiry_validation_status?: string
+  is_live_price?: boolean
   liquidity_checks: Record<string, unknown>
   selection_rationale: string
   rejection_reasons: string[]
@@ -296,6 +304,11 @@ export interface OptionsMonitorStatus {
   session_status: string
   data_freshness_status: 'FRESH' | 'STALE' | 'FEED_UNAVAILABLE'
   data_provenance: string
+  exit_protection_status: 'AUTOMATIC_EXIT_PROTECTION_AVAILABLE' | 'AUTOMATIC_EXIT_PROTECTION_UNAVAILABLE'
+  stale_threshold_seconds: number
+  underlying_freshness_status: string
+  option_freshness_status: string
+  affected_positions: string[]
   open_positions_monitored: number
   positions_exited_total: number
   last_evaluation_timestamp: string | null
@@ -310,6 +323,7 @@ export interface OptionsMonitorStatus {
     entry_cutoff_ist: string
     exit_cutoff_ist: string
     failsafe_eod_cutoff_ist: string
+    stale_threshold_seconds?: number
   }
   latest_trigger?: {
     position_id: string
@@ -326,6 +340,11 @@ export interface OptionsMonitorStatus {
     quantity: number
     entry_price: number
     current_price: number
+    last_valid_price?: number
+    last_valid_timestamp?: string | null
+    is_executable_price?: boolean
+    is_stale?: boolean
+    exit_protection_status?: string
     highest_price_seen: number
     trailing_stop_price?: number | null
     gross_pnl: number

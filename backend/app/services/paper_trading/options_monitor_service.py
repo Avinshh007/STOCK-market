@@ -47,6 +47,7 @@ class IntradayOptionsMonitorService:
 
     LEADER_LOCK_KEY = "intraday_options_monitor_leader"
     LEADER_LEASE_SECONDS = 6.0  # 3x standard 2s interval
+    MAX_STALE_FEED_AGE_SECONDS: float = 10.0
 
     def __init__(self):
         self.worker_id: str = f"opt_mon_{uuid.uuid4().hex[:8]}"
@@ -61,6 +62,10 @@ class IntradayOptionsMonitorService:
         self._consecutive_errors: int = 0
         self._last_error: Optional[str] = None
         self._stale_warning: Optional[str] = None
+        self.exit_protection_status: str = "AUTOMATIC_EXIT_PROTECTION_AVAILABLE"
+        self.affected_positions: List[str] = []
+        self.underlying_freshness_status: str = "FRESH"
+        self.option_freshness_status: str = "FRESH"
 
         # Telemetry State
         self.last_evaluation_timestamp: Optional[datetime] = None
@@ -292,10 +297,13 @@ class IntradayOptionsMonitorService:
             ]
 
             if not opt_positions:
+                self.exit_protection_status = "AUTOMATIC_EXIT_PROTECTION_AVAILABLE"
+                self._stale_warning = None
                 self.last_evaluation_timestamp = now_utc
                 self.next_evaluation_timestamp = now_utc + timedelta(seconds=self.interval_seconds)
                 return {
                     "status": "RUNNING" if is_active_session else "IDLE_OFF_HOURS",
+                    "exit_protection_status": "AUTOMATIC_EXIT_PROTECTION_AVAILABLE",
                     "is_leader": True,
                     "positions_evaluated": 0,
                     "positions_exited": 0,
@@ -313,6 +321,7 @@ class IntradayOptionsMonitorService:
                 self.next_evaluation_timestamp = now_utc + timedelta(seconds=self.interval_seconds)
                 return {
                     "status": "OFF_HOURS_SUSPENDED",
+                    "exit_protection_status": self.exit_protection_status,
                     "session_reason": session_reason,
                     "positions_monitored": len(opt_positions),
                 }
@@ -321,37 +330,55 @@ class IntradayOptionsMonitorService:
             force_prices: Dict[str, float] = {}
             has_stale_data = False
             stale_details = []
+            affected_syms = []
 
             for pos in opt_positions:
-                px, is_fresh, age, source, prov = self._resolve_option_price_and_freshness(pos, db)
+                px, is_fresh, age, source, prov, stale_reason, stale_type = self._resolve_option_price_and_freshness(pos, db)
                 if px is not None:
                     force_prices[pos.position_id] = px
                     force_prices[pos.symbol] = px
 
                 if not is_fresh and not is_past_mandatory_cutoff:
                     has_stale_data = True
-                    stale_details.append(f"{pos.symbol} (age: {age:.1f}s)")
+                    stale_details.append(f"{pos.symbol} [{stale_reason}]")
+                    affected_syms.append(pos.symbol)
                     pos.safety_status = "STALE_DATA_PROTECTED"
                     pos.mtm_status = "STALE"
                 else:
                     if pos.safety_status in ("STALE_DATA_PROTECTED", "STALE_DATA_SUSPENDED"):
-                        pos.safety_status = "NORMAL"
+                        # Restore previous momentum mode if highest_price_seen warranted it, else NORMAL
+                        cfg = OptionsRiskManager.get_strategy_config()
+                        normal_tgt = cfg.get("normal_profit_target", 1500.0)
+                        max_gross = ((pos.highest_price_seen or pos.average_entry_price) - pos.average_entry_price) * pos.quantity
+                        if max_gross >= normal_tgt:
+                            pos.safety_status = "EXCEPTIONAL_MOMENTUM_RUN"
+                        else:
+                            pos.safety_status = "NORMAL"
                         pos.mtm_status = "VALID"
 
             db.commit()
 
             if has_stale_data and not is_past_mandatory_cutoff:
-                self._stale_warning = f"Stale feed detected: {', '.join(stale_details)}. Automated exits suspended."
+                self.exit_protection_status = "AUTOMATIC_EXIT_PROTECTION_UNAVAILABLE"
+                self.affected_positions = affected_syms
+                self._stale_warning = (
+                    f"AUTOMATIC_EXIT_PROTECTION_UNAVAILABLE: Stale or interrupted market feed ({'; '.join(stale_details)}). "
+                    f"Automated protective exits suspended. Displayed prices reflect last known quotes, NOT current executable prices."
+                )
                 self.last_evaluation_timestamp = now_utc
                 self.next_evaluation_timestamp = now_utc + timedelta(seconds=self.interval_seconds)
                 return {
                     "status": "DEGRADED",
+                    "exit_protection_status": "AUTOMATIC_EXIT_PROTECTION_UNAVAILABLE",
                     "is_leader": True,
                     "stale_feed_warning": self._stale_warning,
+                    "affected_positions": affected_syms,
                     "positions_monitored": len(opt_positions),
                     "positions_exited": 0,
                 }
 
+            self.exit_protection_status = "AUTOMATIC_EXIT_PROTECTION_AVAILABLE"
+            self.affected_positions = []
             self._stale_warning = None
 
             # 4. Evaluate Trades Under Cross-Process Lock
@@ -378,6 +405,7 @@ class IntradayOptionsMonitorService:
 
             res_dict = {
                 "status": "RUNNING",
+                "exit_protection_status": "AUTOMATIC_EXIT_PROTECTION_AVAILABLE",
                 "is_leader": True,
                 "worker_id": self.worker_id,
                 "positions_evaluated": eval_res.positions_evaluated,
@@ -396,10 +424,10 @@ class IntradayOptionsMonitorService:
 
     def _resolve_option_price_and_freshness(
         self, pos: SimulatedPosition, db: Session
-    ) -> Tuple[Optional[float], bool, float, str, str]:
+    ) -> Tuple[Optional[float], bool, float, str, str, Optional[str], str]:
         """
         Determines current option price and data freshness.
-        Returns: (price, is_fresh, age_seconds, source, provenance).
+        Returns: (price, is_fresh, age_seconds, source, provenance, stale_reason, stale_type).
         """
         now_utc = datetime.now(timezone.utc)
         sym = pos.symbol.upper()
@@ -410,8 +438,11 @@ class IntradayOptionsMonitorService:
             q_time = quote.get("timestamp") or now_utc
             q_dt = q_time if q_time.tzinfo else q_time.replace(tzinfo=timezone.utc)
             age = (now_utc - q_dt).total_seconds()
-            is_fresh = (age <= 10.0 and not simulated_feed.is_interrupted)
-            return float(quote["last_price"]), is_fresh, age, "SIMULATED_FEED_DIRECT", "SIMULATED"
+            if simulated_feed.is_interrupted:
+                return float(quote["last_price"]), False, age, "SIMULATED_FEED_DIRECT", "SIMULATED", "Feed interrupted / disconnected", "FEED_INTERRUPTED"
+            if age > self.MAX_STALE_FEED_AGE_SECONDS:
+                return float(quote["last_price"]), False, age, "SIMULATED_FEED_DIRECT", "SIMULATED", f"Quote age {age:.1f}s exceeds threshold {self.MAX_STALE_FEED_AGE_SECONDS:.1f}s", "STALE_QUOTE"
+            return float(quote["last_price"]), True, age, "SIMULATED_FEED_DIRECT", "SIMULATED", None, "FRESH"
 
         # 2. Derive option price from underlying spot feed (e.g. NIFTY 50)
         underlying_key = "NSE_INDEX|Nifty 50"
@@ -423,28 +454,44 @@ class IntradayOptionsMonitorService:
             q_time = spot_quote.get("timestamp") or now_utc
             q_dt = q_time if q_time.tzinfo else q_time.replace(tzinfo=timezone.utc)
             age = (now_utc - q_dt).total_seconds()
-            is_fresh = (age <= 10.0 and not simulated_feed.is_interrupted)
-
-            # If position already has a market price, evaluate delta-based drift from spot change
             spot_current = float(spot_quote["last_price"])
             spot_base = float(spot_quote.get("open") or spot_current)
             drift_pts = (spot_current - spot_base)
             delta = 0.50 if "CE" in sym else -0.50
             estimated_price = max(0.05, round(pos.average_entry_price + (drift_pts * delta), 2))
-            return estimated_price, is_fresh, age, "DERIVED_FROM_SPOT_FEED", "SIMULATED"
+
+            if simulated_feed.is_interrupted:
+                return estimated_price, False, age, "DERIVED_FROM_SPOT_FEED", "SIMULATED", "Underlying spot feed interrupted / disconnected", "FEED_INTERRUPTED"
+            if age > self.MAX_STALE_FEED_AGE_SECONDS:
+                return estimated_price, False, age, "DERIVED_FROM_SPOT_FEED", "SIMULATED", f"Underlying spot age {age:.1f}s exceeds threshold {self.MAX_STALE_FEED_AGE_SECONDS:.1f}s", "STALE_QUOTE"
+            return estimated_price, True, age, "DERIVED_FROM_SPOT_FEED", "SIMULATED", None, "FRESH"
 
         # 3. Fallback to pos.current_market_price with freshness from pos.updated_at
         pos_time = pos.updated_at or pos.entry_time or now_utc
         pos_dt = pos_time if pos_time.tzinfo else pos_time.replace(tzinfo=timezone.utc)
         age = (now_utc - pos_dt).total_seconds()
-        # In isolated simulation/testing, consider position price fresh within 60s
-        is_fresh = (age <= 60.0 and not simulated_feed.is_interrupted)
         current_px = float(pos.current_market_price or pos.average_entry_price)
-        return current_px, is_fresh, age, "POSITION_RECORD_PRICE", "SIMULATED"
+        if simulated_feed.is_interrupted:
+            return current_px, False, age, "POSITION_RECORD_PRICE", "SIMULATED", "Feed interrupted / disconnected", "FEED_INTERRUPTED"
+        if age > self.MAX_STALE_FEED_AGE_SECONDS:
+            return current_px, False, age, "POSITION_RECORD_PRICE", "SIMULATED", f"Position quote age {age:.1f}s exceeds threshold {self.MAX_STALE_FEED_AGE_SECONDS:.1f}s", "STALE_QUOTE"
+        return current_px, True, age, "POSITION_RECORD_PRICE", "SIMULATED", None, "FRESH"
 
     # ------------------------------------------------------------------------
     # Telemetry and Control API
     # ------------------------------------------------------------------------
+
+    def release_leader(self, db: Optional[Session] = None) -> None:
+        """Explicitly releases leader lock (used during process failover and testing)."""
+        session_created = False
+        if db is None:
+            db = SessionLocal()
+            session_created = True
+        try:
+            self._release_leader_lock(db)
+        finally:
+            if session_created:
+                db.close()
 
     def get_status(self, db: Optional[Session] = None) -> OptionsMonitorStatusResponse:
         """Builds real-time operational status for UI display."""
@@ -492,6 +539,7 @@ class IntradayOptionsMonitorService:
                 "entry_cutoff_ist": cfg.get("entry_cutoff_ist", "15:00"),
                 "exit_cutoff_ist": cfg.get("exit_cutoff_ist", "15:15"),
                 "failsafe_eod_cutoff_ist": "15:20",
+                "stale_threshold_seconds": self.MAX_STALE_FEED_AGE_SECONDS,
             }
 
             positions_detail = []
@@ -499,12 +547,18 @@ class IntradayOptionsMonitorService:
                 px = float(p.current_market_price or p.average_entry_price)
                 gross = round((px - p.average_entry_price) * p.quantity, 2)
                 net = round(gross - float(p.total_costs or 0.0), 2)
+                is_stale_pos = (p.safety_status == "STALE_DATA_PROTECTED")
                 positions_detail.append({
                     "position_id": p.position_id,
                     "symbol": p.symbol,
                     "quantity": p.quantity,
                     "entry_price": p.average_entry_price,
                     "current_price": px,
+                    "last_valid_price": px,
+                    "last_valid_timestamp": p.updated_at.isoformat() if p.updated_at else (p.entry_time.isoformat() if p.entry_time else None),
+                    "is_executable_price": not is_stale_pos,
+                    "is_stale": is_stale_pos,
+                    "exit_protection_status": "AUTOMATIC_EXIT_PROTECTION_UNAVAILABLE" if is_stale_pos else "AUTOMATIC_EXIT_PROTECTION_AVAILABLE",
                     "highest_price_seen": p.highest_price_seen or px,
                     "trailing_stop_price": p.trailing_stop_price,
                     "gross_pnl": gross,
@@ -522,6 +576,11 @@ class IntradayOptionsMonitorService:
                 session_status="ACTIVE" if is_active_session else session_label,
                 data_freshness_status="STALE" if self._stale_warning else "FRESH",
                 data_provenance="SIMULATED",
+                exit_protection_status=self.exit_protection_status,
+                stale_threshold_seconds=self.MAX_STALE_FEED_AGE_SECONDS,
+                underlying_freshness_status=self.underlying_freshness_status,
+                option_freshness_status=self.option_freshness_status,
+                affected_positions=self.affected_positions,
                 open_positions_monitored=len(opt_positions),
                 positions_exited_total=self.positions_exited_total,
                 last_evaluation_timestamp=self.last_evaluation_timestamp,

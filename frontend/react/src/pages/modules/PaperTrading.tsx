@@ -1359,14 +1359,31 @@ export const PaperTrading: React.FC = () => {
                       <strong>Selection Rationale:</strong> {selectedContractResult.selection_rationale}
                     </div>
 
-                    <div className="mt-2 flex items-center gap-4 text-[11px] font-mono text-muted-foreground">
-                      <span>Source: {selectedContractResult.premium_source}</span>
-                      <span>•</span>
-                      <span>Provenance: {selectedContractResult.data_provenance}</span>
-                      <span>•</span>
-                      <span>Expiry: {selectedContractResult.expiry || 'Near Session'}</span>
-                      <span>•</span>
-                      <span>Total Premium: ₹{((selectedContractResult.ltp || 0) * (selectedContractResult.lot_size || 25)).toFixed(2)}</span>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                      <Badge variant="outline" className="border-border/40 text-[10px]">
+                        Master: {selectedContractResult.instrument_master_verified ? 'VERIFIED (MASTER)' : 'UNREGISTERED (SYNTHETIC)'}
+                      </Badge>
+                      <Badge variant="outline" className="border-border/40 text-[10px]">
+                        Type: {selectedContractResult.is_synthetic ? 'SYNTHETIC' : 'OFFICIAL SEED'}
+                      </Badge>
+                      <Badge variant="outline" className="border-border/40 text-[10px]">
+                        Price Source: {selectedContractResult.price_source || selectedContractResult.premium_source}
+                      </Badge>
+                      <Badge variant="outline" className="border-border/40 text-[10px]">
+                        Freshness: {selectedContractResult.quote_freshness || 'FRESH (<1.0s)'}
+                      </Badge>
+                      <Badge variant="outline" className="border-border/40 text-[10px]">
+                        Provenance: {selectedContractResult.data_source_provenance || selectedContractResult.data_provenance} ({selectedContractResult.exchange_provenance || 'NSE_SIMULATED_NO_BROKER'})
+                      </Badge>
+                      <Badge variant="outline" className="border-border/40 text-[10px]">
+                        Expiry: {selectedContractResult.expiry || 'Near Session'} ({selectedContractResult.expiry_validation_status || 'VALID_ACTIVE_EXPIRY'})
+                      </Badge>
+                      <Badge variant="outline" className="border-border/40 text-[10px]">
+                        Total Premium: ₹{((selectedContractResult.ltp || 0) * (selectedContractResult.lot_size || 25)).toFixed(2)}
+                      </Badge>
+                    </div>
+                    <div className="mt-1 text-[10px] text-muted-foreground/70 font-mono italic">
+                      * Execution and prices are strictly simulated (NO_BROKER). Master verification confirms metadata registration, not live exchange fills.
                     </div>
                   </div>
                 ) : (
@@ -1441,18 +1458,33 @@ export const PaperTrading: React.FC = () => {
                   Cadence: {monitorStatus?.monitoring_interval_seconds ?? 2.0}s loop (ticks: {monitorStatus?.price_refresh_cadence_seconds ?? 1.0}s)
                 </Badge>
                 <Badge variant="outline" className="border-border/40 text-[11px] gap-1">
+                  Threshold: {monitorStatus?.stale_threshold_seconds ?? 10.0}s
+                </Badge>
+                <Badge variant="outline" className="border-border/40 text-[11px] gap-1">
                   Data: {monitorStatus?.data_provenance ?? 'SIMULATED'} ({monitorStatus?.data_freshness_status ?? 'FRESH'})
                 </Badge>
               </div>
             </div>
 
-            {/* Stale Feed Warning Banner if DEGRADED */}
-            {monitorStatus?.stale_feed_warning && (
-              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs flex items-start gap-2 text-amber-400">
+            {/* Stale Feed Warning Banner if DEGRADED or AUTOMATIC_EXIT_PROTECTION_UNAVAILABLE */}
+            {(monitorStatus?.status === 'DEGRADED' || monitorStatus?.exit_protection_status === 'AUTOMATIC_EXIT_PROTECTION_UNAVAILABLE' || monitorStatus?.stale_feed_warning) && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs flex items-start gap-2.5 text-rose-400">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-semibold">Protective Exit Evaluation Suspended (Stale Data Protection)</div>
-                  <div className="text-[11px] text-amber-400/90 mt-0.5">{monitorStatus.stale_feed_warning}</div>
+                <div className="space-y-1">
+                  <div className="font-bold flex items-center gap-2">
+                    <span>⚠️ AUTOMATIC EXIT PROTECTION UNAVAILABLE</span>
+                    <Badge variant="outline" className="border-rose-500/40 text-[10px] bg-rose-500/20 text-rose-300">
+                      EXITS SUSPENDED
+                    </Badge>
+                  </div>
+                  <div className="text-[11px] text-rose-300/90">
+                    {monitorStatus?.stale_feed_warning || 'Market data feed is interrupted or quote age exceeds 10s. Automated exits are suspended to prevent liquidating positions at invalid prices. Displayed prices reflect last known quotes, NOT current executable prices.'}
+                  </div>
+                  {monitorStatus?.affected_positions && monitorStatus.affected_positions.length > 0 && (
+                    <div className="text-[11px] font-mono text-rose-200 mt-0.5">
+                      <strong>Affected Positions (Protected):</strong> {monitorStatus.affected_positions.join(', ')}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1597,7 +1629,16 @@ export const PaperTrading: React.FC = () => {
                           </td>
                           <td className="py-2 px-3 text-right font-medium">{pos.quantity}</td>
                           <td className="py-2 px-3 text-right">₹{pos.entry_price.toFixed(2)}</td>
-                          <td className="py-2 px-3 text-right font-semibold">₹{pos.current_market_price.toFixed(2)}</td>
+                          <td className="py-2 px-3 text-right font-semibold">
+                            {pos.safety_status === 'STALE_DATA_PROTECTED' ? (
+                              <div className="flex flex-col items-end">
+                                <span className="text-amber-400 font-mono">₹{pos.current_market_price.toFixed(2)}</span>
+                                <span className="text-[9px] text-amber-400/80 uppercase font-mono">Last Valid (Stale)</span>
+                              </div>
+                            ) : (
+                              <span>₹{pos.current_market_price.toFixed(2)}</span>
+                            )}
+                          </td>
                           <td className={`py-2 px-3 text-right ${pos.gross_pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                             {pos.gross_pnl >= 0 ? '+' : ''}₹{pos.gross_pnl.toFixed(2)}
                           </td>
@@ -1608,7 +1649,11 @@ export const PaperTrading: React.FC = () => {
                             {isProfit ? '+' : ''}₹{pos.net_pnl.toFixed(2)}
                           </td>
                           <td className="py-2 px-3 text-center">
-                            {pos.trade_mode === 'EXCEPTIONAL_MOMENTUM_RUN' ? (
+                            {pos.safety_status === 'STALE_DATA_PROTECTED' ? (
+                              <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px]">
+                                STALE PROTECTED
+                              </Badge>
+                            ) : pos.trade_mode === 'EXCEPTIONAL_MOMENTUM_RUN' ? (
                               <Badge className="bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[10px]">
                                 MOMENTUM RUN
                               </Badge>

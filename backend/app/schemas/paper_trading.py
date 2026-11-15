@@ -406,6 +406,14 @@ class OptionContractSelectionResponse(BaseModel):
     premium_source: str
     data_provenance: str = "SIMULATED"
     is_synthetic: bool = False
+    instrument_master_verified: bool = False
+    price_source: str = "SIMULATED"
+    quote_freshness: str = "FRESH"
+    quote_age_seconds: Optional[float] = None
+    data_source_provenance: str = "SIMULATED"
+    exchange_provenance: str = "NSE_SIMULATED_NO_BROKER"
+    expiry_validation_status: str = "VALID_ACTIVE_EXPIRY"
+    is_live_price: bool = False
     liquidity_checks: Dict[str, Any] = Field(default_factory=dict)
     selection_rationale: str
     rejection_reasons: List[str] = Field(default_factory=list)
@@ -480,6 +488,11 @@ class OptionsMonitorStatusResponse(BaseModel):
     session_status: str  # ACTIVE, CLOSED_PRE_MARKET, CLOSED_POST_MARKET, NON_TRADING_DAY, FORCE_SIMULATED
     data_freshness_status: str  # FRESH, STALE, FEED_UNAVAILABLE
     data_provenance: str  # OFFICIAL_MASTER, SIMULATED, SYNTHETIC
+    exit_protection_status: str = "AUTOMATIC_EXIT_PROTECTION_AVAILABLE"  # AUTOMATIC_EXIT_PROTECTION_AVAILABLE, AUTOMATIC_EXIT_PROTECTION_UNAVAILABLE
+    stale_threshold_seconds: float = 10.0
+    underlying_freshness_status: str = "FRESH"
+    option_freshness_status: str = "FRESH"
+    affected_positions: List[str] = Field(default_factory=list)
     open_positions_monitored: int
     positions_exited_total: int
     last_evaluation_timestamp: Optional[datetime] = None
