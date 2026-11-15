@@ -207,3 +207,81 @@ export interface TradingJournalSummaryResponse {
   worst_trade_pnl: number
   disclaimer: string
 }
+
+export interface OptionsExposureResponse {
+  max_allowed_exposure: number
+  total_committed_exposure: number
+  positions_exposure: number
+  orders_reserved_exposure: number
+  available_exposure: number
+  open_options_positions_count: number
+  pending_options_orders_count: number
+}
+
+export interface OptionContractSelectionResponse {
+  decision: string
+  status: string
+  selected_contract?: string | null
+  underlying_symbol: string
+  target_option_type?: string | null
+  bias_classification: string
+  combined_score: number
+  strike?: number | null
+  expiry?: string | null
+  delta?: number | null
+  ltp?: number | null
+  lot_size?: number | null
+  tick_size?: number | null
+  premium_source: string
+  data_provenance: string
+  liquidity_checks: Record<string, unknown>
+  selection_rationale: string
+  rejection_reasons: string[]
+}
+
+export interface IntradayStrategyConfig {
+  strategy_id: string
+  strategy_name: string
+  premium_exposure_cap: number
+  planned_per_trade_loss: number
+  normal_profit_target: number
+  normal_profit_target_min: number
+  normal_profit_target_max: number
+  exceptional_profit_cap: number
+  trailing_stop_enabled: boolean
+  trailing_stop_distance_points: number
+  entry_cutoff_ist: string
+  exit_cutoff_ist: string
+  target_delta_min: number
+  target_delta_max: number
+  is_active: boolean
+}
+
+export interface IntradayOptionTradeItem {
+  position_id: string
+  symbol: string
+  option_type: string
+  direction: string
+  quantity: number
+  lot_size: number
+  entry_price: number
+  current_market_price: number
+  highest_price_seen: number
+  lowest_price_seen: number
+  gross_pnl: number
+  total_costs: number
+  net_pnl: number
+  stop_loss_price?: number | null
+  trailing_stop_price?: number | null
+  trade_mode: string
+  status: string
+  entry_time?: string | null
+  safety_status: string
+  data_provenance: string
+}
+
+export interface IntradayTradeEvaluationResponse {
+  positions_evaluated: number
+  positions_exited: number
+  trades_evaluated: Array<Record<string, unknown>>
+}

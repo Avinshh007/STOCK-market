@@ -32,6 +32,12 @@ from backend.app.schemas.paper_trading import (
     StrategyComparisonRequest,
     StrategyComparisonResponse,
     OptionsExposureResponse,
+    OptionContractSelectionRequest,
+    OptionContractSelectionResponse,
+    IntradayStrategyConfigSchema,
+    IntradayStrategyConfigUpdate,
+    IntradayOptionTradeItem,
+    IntradayTradeEvaluationResponse,
 )
 from backend.app.services.paper_trading.strategy_service import StrategyService
 from backend.app.services.paper_trading.signal_engine import StrategySignalEngine
@@ -39,6 +45,7 @@ from backend.app.services.paper_trading.execution_engine import SimulatedExecuti
 from backend.app.services.paper_trading.position_service import SimulatedPositionService
 from backend.app.services.paper_trading.analytics_service import PaperTradingAnalyticsService
 from backend.app.services.paper_trading.options_risk import OptionsRiskManager
+from backend.app.services.paper_trading.intraday_options_strategy import IntradayOptionsStrategyService
 from backend.app.services.risk.risk_service import RiskService
 
 router = APIRouter()
@@ -287,3 +294,72 @@ def compare_strategies(payload: StrategyComparisonRequest, db: Session = Depends
 def get_options_exposure(db: Session = Depends(get_db)):
     """Returns current options simultaneous premium exposure, reserved budget, and limits."""
     return OptionsRiskManager.calculate_options_exposure(db=db)
+
+
+# --- Intraday Options Buying Strategy Endpoints (Stage 2) ---
+
+@router.post("/options/select-contract", response_model=OptionContractSelectionResponse)
+def select_option_contract(
+    payload: OptionContractSelectionRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Converts validated market direction into an eligible long option contract.
+    Enforces delta targets (0.40–0.55), ATM/OTM moneyness, and rejects unsupported commodities (MCX) or neutral bias.
+    """
+    return IntradayOptionsStrategyService.select_option_contract(
+        db=db,
+        underlying_symbol=payload.underlying_symbol,
+        direction_override=payload.direction_override,
+        target_delta_min=payload.target_delta_min,
+        target_delta_max=payload.target_delta_max,
+        allow_synthetic=payload.allow_synthetic,
+    )
+
+
+@router.get("/options/strategy-config", response_model=IntradayStrategyConfigSchema)
+def get_intraday_strategy_config():
+    """Returns current configurable settings and locked risk limits for Intraday Options Strategy."""
+    return OptionsRiskManager.get_strategy_config()
+
+
+@router.put("/options/strategy-config", response_model=IntradayStrategyConfigSchema)
+def update_intraday_strategy_config(
+    payload: IntradayStrategyConfigUpdate,
+    current_op: OperatorUser = Depends(require_operator),
+):
+    """
+    Updates configurable parameters for Intraday Options Strategy.
+    Enforces strict rejection if an attempt is made to widen the planned ₹500 hard loss.
+    """
+    return OptionsRiskManager.update_strategy_config(payload.model_dump(exclude_unset=True))
+
+
+@router.post("/options/evaluate-positions", response_model=IntradayTradeEvaluationResponse)
+def evaluate_intraday_option_trades(
+    force_price_update: Optional[dict] = None,
+    current_time_ist: Optional[str] = Query(None, description="Simulated IST time HH:MM for testing cutoffs"),
+    allow_momentum_run: bool = Query(True, description="Enable exceptional momentum mode for runners"),
+    db: Session = Depends(get_db),
+):
+    """
+    Evaluates open long option positions against the monetary trade-management rules:
+    - ₹500 planned net hard loss threshold protective exit.
+    - Configured normal profit target (₹1,000–₹2,000) or exceptional momentum mode activation.
+    - Exceptional profit cap (+₹4,000 net).
+    - Trailing stop ratcheted strictly in the favourable direction.
+    - 15:15 IST mandatory square-off cutoff.
+    """
+    return IntradayOptionsStrategyService.evaluate_intraday_option_trades(
+        db=db,
+        force_price_update=force_price_update,
+        current_time_ist=current_time_ist,
+        allow_momentum_run=allow_momentum_run,
+    )
+
+
+@router.get("/options/active-trades", response_model=List[IntradayOptionTradeItem])
+def get_active_intraday_option_trades(db: Session = Depends(get_db)):
+    """Returns active intraday option trades with net P&L after ESTIMATED_NSE_v2 costs and trailing stops."""
+    return IntradayOptionsStrategyService.get_active_intraday_trades(db=db)
+

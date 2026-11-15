@@ -8,9 +8,13 @@ Provides:
 - Authoritative option contract validation against SQLite Instrument Master.
 """
 
+import os
+import sys
+import tempfile
 import threading
 from typing import Dict, Any, Optional, List, Tuple
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
 
@@ -20,35 +24,172 @@ from backend.app.models.paper_trading import SimulatedOrder, SimulatedPosition
 from backend.app.models.instrument import Instrument
 
 
+class CrossProcessExecutionLock:
+    """
+    Mutual exclusion lock spanning both multiple threads within a process
+    AND multiple OS processes running FastAPI/Uvicorn workers.
+    Re-entrant for nested calls within the same thread.
+    """
+    _thread_lock = threading.RLock()
+    _lock_path = os.path.join(tempfile.gettempdir(), "market_analyzer_options_exec.lock")
+    _thread_local = threading.local()
+    _file = None
+
+    @classmethod
+    def acquire(cls):
+        return cls()
+
+    def __enter__(self):
+        cls = self.__class__
+        cls._thread_lock.acquire()
+        depth = getattr(cls._thread_local, "depth", 0)
+        if depth == 0:
+            try:
+                cls._file = open(cls._lock_path, "a+")
+                cls._file.seek(0)
+                cls._file.write("1")
+                cls._file.flush()
+                cls._file.seek(0)
+                if sys.platform == "win32":
+                    import msvcrt
+                    msvcrt.locking(cls._file.fileno(), msvcrt.LK_LOCK, 1)
+                else:
+                    try:
+                        import fcntl
+                        fcntl.flock(cls._file.fileno(), fcntl.LOCK_EX)
+                    except ImportError:
+                        pass
+            except Exception as e:
+                app_logger.warning("Could not acquire cross-process file lock: {}", e)
+        cls._thread_local.depth = depth + 1
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        cls = self.__class__
+        try:
+            depth = getattr(cls._thread_local, "depth", 1) - 1
+            cls._thread_local.depth = max(0, depth)
+            if depth == 0 and cls._file is not None:
+                try:
+                    if sys.platform == "win32":
+                        import msvcrt
+                        cls._file.seek(0)
+                        msvcrt.locking(cls._file.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        try:
+                            import fcntl
+                            fcntl.flock(cls._file.fileno(), fcntl.LOCK_UN)
+                        except ImportError:
+                            pass
+                except Exception:
+                    pass
+                try:
+                    cls._file.close()
+                except Exception:
+                    pass
+                cls._file = None
+        finally:
+            cls._thread_lock.release()
+
+
 class OptionsRiskManager:
     """
     Manages capital allocation, premium exposure limits, and long-only guardrails
-    for Intraday Options Buying Strategy (Stage 1).
+    for Intraday Options Buying Strategy (Stage 1 & Stage 2).
     """
 
     DEFAULT_MAX_PREMIUM_EXPOSURE: float = 30000.0  # ₹30,000 simultaneous premium cap
 
-    # Proposed isolated strategy configuration (documented for approval; not persisted to risk_profiles)
-    PROPOSED_STRATEGY_CONFIG: Dict[str, Any] = {
+    # Dedicated Strategy Configuration for Stage 2
+    STRATEGY_CONFIG: Dict[str, Any] = {
         "strategy_id": "INTRADAY_OPTIONS_BUYING",
         "strategy_name": "Intraday Options Momentum & Wall Fade Buying",
         "premium_exposure_cap": 30000.0,
-        "planned_per_trade_loss": 500.0,
-        "proposed_daily_loss_limit": 1500.0,
-        "max_open_positions": 2,
+        "planned_per_trade_loss": 500.0,  # LOCKED: strictly hard ₹500 monetary loss
+        "normal_profit_target": 1500.0,   # Configurable between ₹1,000 and ₹2,000
         "normal_profit_target_min": 1000.0,
         "normal_profit_target_max": 2000.0,
         "exceptional_profit_cap": 4000.0,
-        "is_active": False,  # Pending user approval before activation
+        "trailing_stop_enabled": True,
+        "trailing_stop_distance_points": 15.0,
+        "entry_cutoff_ist": "15:00",
+        "exit_cutoff_ist": "15:15",
+        "target_delta_min": 0.40,
+        "target_delta_max": 0.55,
+        "is_active": True,
     }
 
     _max_premium_exposure: float = DEFAULT_MAX_PREMIUM_EXPOSURE
-    _execution_lock = threading.RLock()
 
     @classmethod
-    def get_execution_lock(cls) -> threading.RLock:
-        """Returns the thread-safe re-entrant execution lock for atomic exposure reservations."""
-        return cls._execution_lock
+    def get_execution_lock(cls):
+        """Returns the cross-thread and cross-process execution lock context."""
+        return CrossProcessExecutionLock.acquire()
+
+    @classmethod
+    def get_strategy_config(cls) -> Dict[str, Any]:
+        """Returns a snapshot of the active intraday options strategy configuration."""
+        cfg = dict(cls.STRATEGY_CONFIG)
+        cfg["premium_exposure_cap"] = cls._max_premium_exposure
+        return cfg
+
+    @classmethod
+    def update_strategy_config(cls, updates: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Updates configurable parameters for Intraday Options Strategy.
+        Guarantees that the planned ₹500 loss threshold cannot be widened.
+        """
+        # Hard Loss Invariant: Must not be widened or overridden
+        if "planned_per_trade_loss" in updates and updates["planned_per_trade_loss"] is not None:
+            val = float(updates["planned_per_trade_loss"])
+            if val != 500.0:
+                raise BadRequestError(
+                    f"Planned loss per trade is strictly locked to ₹500.00 and cannot be widened or overridden (requested: ₹{val:.2f})."
+                )
+
+        if "normal_profit_target" in updates and updates["normal_profit_target"] is not None:
+            target = float(updates["normal_profit_target"])
+            min_target = cls.STRATEGY_CONFIG["normal_profit_target_min"]
+            max_target = cls.STRATEGY_CONFIG["normal_profit_target_max"]
+            if target < min_target or target > max_target:
+                raise BadRequestError(
+                    f"Normal profit target must be configured between ₹{min_target:,.2f} and ₹{max_target:,.2f} (requested: ₹{target:,.2f})."
+                )
+            cls.STRATEGY_CONFIG["normal_profit_target"] = target
+
+        if "trailing_stop_enabled" in updates and updates["trailing_stop_enabled"] is not None:
+            cls.STRATEGY_CONFIG["trailing_stop_enabled"] = bool(updates["trailing_stop_enabled"])
+
+        if "trailing_stop_distance_points" in updates and updates["trailing_stop_distance_points"] is not None:
+            pts = float(updates["trailing_stop_distance_points"])
+            if pts <= 0:
+                raise BadRequestError("Trailing stop distance points must be greater than zero.")
+            cls.STRATEGY_CONFIG["trailing_stop_distance_points"] = pts
+
+        if "is_active" in updates and updates["is_active"] is not None:
+            cls.STRATEGY_CONFIG["is_active"] = bool(updates["is_active"])
+
+        return cls.get_strategy_config()
+
+    @classmethod
+    def check_intraday_entry_cutoff(cls, current_ist_time: Optional[str] = None) -> None:
+        """
+        Enforces the 15:00 IST entry cutoff for intraday options trading.
+        Rejects new opening buy orders if the cutoff has passed.
+        """
+        cutoff_str = cls.STRATEGY_CONFIG.get("entry_cutoff_ist", "15:00")
+        cutoff_h, cutoff_m = map(int, cutoff_str.split(":"))
+
+        if current_ist_time:
+            now_h, now_m = map(int, current_ist_time.split(":"))
+        else:
+            kolkata_now = datetime.now(ZoneInfo("Asia/Kolkata"))
+            now_h, now_m = kolkata_now.hour, kolkata_now.minute
+
+        if now_h > cutoff_h or (now_h == cutoff_h and now_m >= cutoff_m):
+            raise BadRequestError(
+                f"Intraday options entry cutoff reached ({cutoff_str} IST). New opening positions are prohibited."
+            )
 
     @classmethod
     def get_max_premium_exposure(cls) -> float:

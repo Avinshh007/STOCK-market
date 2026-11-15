@@ -18,6 +18,11 @@ import {
   Edit2,
   Info,
   ShieldCheck,
+  Target,
+  Crosshair,
+  TrendingUp,
+  Clock,
+  Lock,
 } from 'lucide-react'
 import { apiClient } from '@/lib/api'
 import { Button } from '@/components/ui/Button'
@@ -33,9 +38,13 @@ import type {
   StrategyPerformanceResponse,
   TradingJournalEntryItem,
   TradingJournalSummaryResponse,
+  OptionsExposureResponse,
+  OptionContractSelectionResponse,
+  IntradayStrategyConfig,
+  IntradayOptionTradeItem,
 } from '@/types/paperTrading'
 
-type PaperTab = 'positions_orders' | 'strategies_signals' | 'journal' | 'cost_model'
+type PaperTab = 'positions_orders' | 'intraday_options' | 'strategies_signals' | 'journal' | 'cost_model'
 
 export const PaperTrading: React.FC = () => {
   const [activeTab, setActiveTab] = useState<PaperTab>('positions_orders')
@@ -49,6 +58,17 @@ export const PaperTrading: React.FC = () => {
   const [signals, setSignals] = useState<StrategySignalItem[]>([])
   const [journalEntries, setJournalEntries] = useState<TradingJournalEntryItem[]>([])
   const [journalSummary, setJournalSummary] = useState<TradingJournalSummaryResponse | null>(null)
+
+  // Intraday Options Strategy (Stage 2) Telemetry & State
+  const [optionsExposure, setOptionsExposure] = useState<OptionsExposureResponse | null>(null)
+  const [strategyConfig, setStrategyConfig] = useState<IntradayStrategyConfig | null>(null)
+  const [activeOptionTrades, setActiveOptionTrades] = useState<IntradayOptionTradeItem[]>([])
+  const [selectedContractResult, setSelectedContractResult] = useState<OptionContractSelectionResponse | null>(null)
+  const [selectedUnderlying, setSelectedUnderlying] = useState<string>('NIFTY 50')
+  const [directionOverride, setDirectionOverride] = useState<string>('')
+  const [selectingContract, setSelectingContract] = useState<boolean>(false)
+  const [evaluatingTrades, setEvaluatingTrades] = useState<boolean>(false)
+  const [normalTargetInput, setNormalTargetInput] = useState<number>(1500)
 
   // Loading & Action states
   const [refreshing, setRefreshing] = useState<boolean>(false)
@@ -103,6 +123,9 @@ export const PaperTrading: React.FC = () => {
         sigRes,
         journalRes,
         jSummaryRes,
+        exposureRes,
+        stratCfgRes,
+        optTradesRes,
       ] = await Promise.all([
         apiClient.get<PortfolioSnapshotResponse>('/paper-trading/portfolio'),
         apiClient.get<SimulatedPositionItem[]>('/paper-trading/positions'),
@@ -112,6 +135,9 @@ export const PaperTrading: React.FC = () => {
         apiClient.get<StrategySignalItem[]>('/paper-trading/signals?limit=50'),
         apiClient.get<TradingJournalEntryItem[]>('/operations/journal?limit=50'),
         apiClient.get<TradingJournalSummaryResponse>('/operations/journal/summary'),
+        apiClient.get<OptionsExposureResponse>('/paper-trading/options/exposure'),
+        apiClient.get<IntradayStrategyConfig>('/paper-trading/options/strategy-config'),
+        apiClient.get<IntradayOptionTradeItem[]>('/paper-trading/options/active-trades'),
       ])
 
       setPortfolio(portRes.data)
@@ -122,6 +148,12 @@ export const PaperTrading: React.FC = () => {
       setSignals(sigRes.data || [])
       setJournalEntries(journalRes.data || [])
       setJournalSummary(jSummaryRes.data)
+      setOptionsExposure(exposureRes.data)
+      setStrategyConfig(stratCfgRes.data)
+      if (stratCfgRes.data?.normal_profit_target) {
+        setNormalTargetInput(stratCfgRes.data.normal_profit_target)
+      }
+      setActiveOptionTrades(optTradesRes.data || [])
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } }; message?: string }
       setErrorMessage(e.response?.data?.detail || e.message || 'Failed to fetch paper trading telemetry')
@@ -357,6 +389,92 @@ export const PaperTrading: React.FC = () => {
     return o.status === orderStatusFilter
   })
 
+  // Intraday Options Contract Selection (Stage 2)
+  const handleSelectContract = async () => {
+    try {
+      setSelectingContract(true)
+      setErrorMessage(null)
+      const res = await apiClient.post<OptionContractSelectionResponse>(
+        '/paper-trading/options/select-contract',
+        {
+          underlying_symbol: selectedUnderlying,
+          direction_override: directionOverride || undefined,
+        }
+      )
+      setSelectedContractResult(res.data)
+      if (res.data.decision === 'SELECTED') {
+        setSuccessMessage(`Contract selected: ${res.data.selected_contract} (${res.data.target_option_type})`)
+      }
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { detail?: string } }; message?: string }
+      setErrorMessage(e.response?.data?.detail || e.message || 'Failed to select option contract')
+    } finally {
+      setSelectingContract(false)
+    }
+  }
+
+  // Update Configurable Normal Profit Target
+  const handleUpdateTarget = async () => {
+    try {
+      setActionLoading('update_target')
+      setErrorMessage(null)
+      const res = await apiClient.put<IntradayStrategyConfig>(
+        '/paper-trading/options/strategy-config',
+        { normal_profit_target: normalTargetInput }
+      )
+      setStrategyConfig(res.data)
+      setSuccessMessage(`Normal profit target updated to ₹${res.data.normal_profit_target.toLocaleString('en-IN')}`)
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { detail?: string } }; message?: string }
+      setErrorMessage(e.response?.data?.detail || e.message || 'Failed to update profit target')
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  // Evaluate Intraday Risk Exits & Momentum
+  const handleEvaluateExits = async () => {
+    try {
+      setEvaluatingTrades(true)
+      setErrorMessage(null)
+      const res = await apiClient.post<{ positions_evaluated: number; positions_exited: number }>(
+        '/paper-trading/options/evaluate-positions'
+      )
+      setSuccessMessage(
+        `Evaluation complete: ${res.data.positions_evaluated} positions monitored, ${res.data.positions_exited} exits executed.`
+      )
+      fetchAllData()
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { detail?: string } }; message?: string }
+      setErrorMessage(e.response?.data?.detail || e.message || 'Failed to evaluate position exits')
+    } finally {
+      setEvaluatingTrades(false)
+    }
+  }
+
+  // Quick Buy Selected Contract
+  const handleBuyOption = async (contractSymbol: string, lotSize: number) => {
+    try {
+      setActionLoading('buy_option')
+      setErrorMessage(null)
+      await apiClient.post('/paper-trading/orders', {
+        symbol: contractSymbol,
+        market_segment: 'NSE_OPTIONS_INTRADAY',
+        order_type: 'MARKET',
+        direction: 'BUY',
+        quantity: lotSize,
+        strategy_id: 'INTRADAY_OPTIONS_BUYING',
+      })
+      setSuccessMessage(`Simulated order executed for ${contractSymbol} x ${lotSize}`)
+      fetchAllData()
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { detail?: string } }; message?: string }
+      setErrorMessage(e.response?.data?.detail || e.message || 'Failed to execute simulated option order')
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* 1. Header Bar */}
@@ -530,6 +648,26 @@ export const PaperTrading: React.FC = () => {
           <span className="text-xs px-1.5 py-0.2 bg-muted rounded-full font-mono">
             {positions.length}
           </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('intraday_options')}
+          className={`pb-2.5 px-4 text-sm font-medium transition-colors border-b-2 flex items-center gap-2 ${
+            activeTab === 'intraday_options'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Target className="h-4 w-4 text-emerald-400" />
+          Intraday Options Strategy
+          <span className="text-xs px-1.5 py-0.2 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full font-mono">
+            Stage 2
+          </span>
+          {activeOptionTrades.length > 0 && (
+            <span className="text-xs px-1.5 py-0.2 bg-primary/20 text-primary rounded-full font-mono font-semibold">
+              {activeOptionTrades.length} active
+            </span>
+          )}
         </button>
 
         <button
@@ -922,7 +1060,443 @@ export const PaperTrading: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: STRATEGIES & SIGNALS */}
+      {/* TAB 2: INTRADAY OPTIONS STRATEGY (STAGE 2) */}
+      {activeTab === 'intraday_options' && (
+        <div className="space-y-6">
+          {/* 1. Capital Allocation & Monetary Guardrails */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {/* 1.1 ₹30,000 Exposure Cap */}
+            <Card className="p-4 border-border/40 bg-card/60 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                  <span className="font-medium flex items-center gap-1.5">
+                    <Target className="h-3.5 w-3.5 text-emerald-400" />
+                    Simultaneous Premium Exposure
+                  </span>
+                  <Badge variant="outline" className="text-[10px] font-mono border-emerald-500/30 text-emerald-400">
+                    STAGE 1 & 2
+                  </Badge>
+                </div>
+                <div className="text-xl font-bold font-mono tracking-tight text-foreground">
+                  ₹{(optionsExposure?.total_committed_exposure ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  of ₹{(optionsExposure?.max_allowed_exposure ?? 30000).toLocaleString('en-IN')} Cap
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <div className="flex justify-between text-[11px] font-mono text-muted-foreground mb-1">
+                  <span>Available: ₹{(optionsExposure?.available_exposure ?? 30000).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  <span>
+                    {optionsExposure
+                      ? Math.round((optionsExposure.total_committed_exposure / optionsExposure.max_allowed_exposure) * 100)
+                      : 0}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      (optionsExposure?.total_committed_exposure ?? 0) > 25000
+                        ? 'bg-rose-500'
+                        : (optionsExposure?.total_committed_exposure ?? 0) > 15000
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500'
+                    }`}
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        optionsExposure
+                          ? (optionsExposure.total_committed_exposure / optionsExposure.max_allowed_exposure) * 100
+                          : 0
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <div className="text-[10px] text-muted-foreground/80 mt-1 flex justify-between">
+                  <span>Positions: ₹{(optionsExposure?.positions_exposure ?? 0).toFixed(2)}</span>
+                  <span>Pending: ₹{(optionsExposure?.orders_reserved_exposure ?? 0).toFixed(2)}</span>
+                </div>
+              </div>
+            </Card>
+
+            {/* 1.2 Planned Hard Loss Threshold */}
+            <Card className="p-4 border-border/40 bg-card/60 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                  <span className="font-medium flex items-center gap-1.5 text-rose-400">
+                    <Lock className="h-3.5 w-3.5" />
+                    Planned Hard Loss
+                  </span>
+                  <Badge variant="outline" className="text-[10px] font-mono border-rose-500/30 text-rose-400">
+                    LOCKED INVARIANT
+                  </Badge>
+                </div>
+                <div className="text-xl font-bold font-mono tracking-tight text-rose-400">
+                  -₹500.00
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  Per-trade planned monetary stop
+                </div>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-3 leading-tight">
+                Strict hard-loss threshold. Cannot be widened or overridden by AI, bias, or trailing stop. Market gaps recorded transparently.
+              </p>
+            </Card>
+
+            {/* 1.3 Normal Profit Target */}
+            <Card className="p-4 border-border/40 bg-card/60 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                  <span className="font-medium flex items-center gap-1.5 text-emerald-400">
+                    <TrendingUp className="h-3.5 w-3.5" />
+                    Normal Profit Target
+                  </span>
+                  <Badge variant="outline" className="text-[10px] font-mono border-emerald-500/30 text-emerald-400">
+                    CONFIGURABLE
+                  </Badge>
+                </div>
+                <div className="text-xl font-bold font-mono tracking-tight text-emerald-400">
+                  +₹{(strategyConfig?.normal_profit_target ?? 1500).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  Target range: ₹1,000 – ₹2,000
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2">
+                <input
+                  type="number"
+                  step="100"
+                  min="1000"
+                  max="2000"
+                  value={normalTargetInput}
+                  onChange={(e) => setNormalTargetInput(Number(e.target.value))}
+                  className="w-24 px-2 py-1 text-xs font-mono bg-background border border-border/60 rounded focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleUpdateTarget}
+                  disabled={actionLoading === 'update_target'}
+                  className="text-xs px-2 py-1 h-7"
+                >
+                  Save
+                </Button>
+              </div>
+            </Card>
+
+            {/* 1.4 Exceptional Momentum & Cutoffs */}
+            <Card className="p-4 border-border/40 bg-card/60 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                  <span className="font-medium flex items-center gap-1.5 text-purple-400">
+                    <Clock className="h-3.5 w-3.5" />
+                    Momentum & Cutoffs
+                  </span>
+                  <Badge variant="outline" className="text-[10px] font-mono border-purple-500/30 text-purple-400">
+                    AUTOMATED
+                  </Badge>
+                </div>
+                <div className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <span>Cap: <strong className="font-mono text-purple-400">+₹4,000.00</strong></span>
+                  <span className="text-muted-foreground">•</span>
+                  <span>Trail: <strong className="text-emerald-400 font-mono">15 pts</strong></span>
+                </div>
+                <div className="text-[11px] text-muted-foreground mt-1">
+                  Trailing stop ratchets strictly higher (favourable direction only).
+                </div>
+              </div>
+
+              <div className="mt-3 pt-2 border-t border-border/30 flex justify-between text-[11px] text-muted-foreground font-mono">
+                <span>Entry Cutoff: <strong className="text-foreground">15:00 IST</strong></span>
+                <span>Square-Off: <strong className="text-foreground">15:15 IST</strong></span>
+              </div>
+            </Card>
+          </div>
+
+          {/* 2. Directional Option Contract Selector */}
+          <Card className="p-5 border-border/40 bg-card/50">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-base font-semibold flex items-center gap-2">
+                  <Crosshair className="h-4 w-4 text-primary" />
+                  Directional Signal-to-Option Selection
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Converts validated market bias into eligible ATM/OTM options (0.40–0.55 delta target). Rejects neutral signals & commodities.
+                </p>
+              </div>
+              <Badge variant="neutral" className="text-xs font-mono">
+                Model: Black-Scholes Greeks
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground block mb-1">Underlying Instrument</label>
+                <select
+                  value={selectedUnderlying}
+                  onChange={(e) => setSelectedUnderlying(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs bg-background border border-border/60 rounded focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="NIFTY 50">NIFTY 50 (Index)</option>
+                  <option value="BANK NIFTY">BANK NIFTY (Index)</option>
+                  <option value="RELIANCE">RELIANCE (NSE Stock)</option>
+                  <option value="TCS">TCS (NSE Stock)</option>
+                  <option value="CRUDEOIL">CRUDEOIL (MCX Commodity - Unsupported)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-muted-foreground block mb-1">Directional Bias Mode</label>
+                <select
+                  value={directionOverride}
+                  onChange={(e) => setDirectionOverride(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs bg-background border border-border/60 rounded focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="">Auto (Evaluate Live Market Bias)</option>
+                  <option value="BULLISH">Force BULLISH (Test CE Selection)</option>
+                  <option value="BEARISH">Force BEARISH (Test PE Selection)</option>
+                  <option value="NEUTRAL">Force NEUTRAL (Test NO TRADE Rejection)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-muted-foreground block mb-1">Target Delta Range</label>
+                <div className="px-3 py-1.5 text-xs font-mono bg-muted/30 border border-border/40 rounded text-muted-foreground">
+                  0.40 – 0.55 (ATM / Slight OTM)
+                </div>
+              </div>
+
+              <div>
+                <Button
+                  onClick={handleSelectContract}
+                  disabled={selectingContract}
+                  className="w-full text-xs font-medium flex items-center justify-center gap-1.5"
+                >
+                  <Crosshair className={`h-3.5 w-3.5 ${selectingContract ? 'animate-spin' : ''}`} />
+                  {selectingContract ? 'Selecting...' : 'Select Eligible Option'}
+                </Button>
+              </div>
+            </div>
+
+            {/* Selection Results Card */}
+            {selectedContractResult && (
+              <div className="mt-4 pt-4 border-t border-border/30">
+                {selectedContractResult.decision === 'SELECTED' ? (
+                  <div className="p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-lg">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
+                      <div className="flex items-center gap-3">
+                        <Badge
+                          className={
+                            selectedContractResult.target_option_type === 'CE'
+                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs font-mono font-bold px-2.5 py-1'
+                              : 'bg-rose-500/20 text-rose-400 border border-rose-500/40 text-xs font-mono font-bold px-2.5 py-1'
+                          }
+                        >
+                          {selectedContractResult.target_option_type === 'CE' ? 'CALL (CE)' : 'PUT (PE)'}
+                        </Badge>
+                        <span className="text-lg font-bold font-mono text-foreground">
+                          {selectedContractResult.selected_contract}
+                        </span>
+                        <Badge variant="outline" className="text-xs font-mono">
+                          Strike: ₹{selectedContractResult.strike?.toLocaleString('en-IN')}
+                        </Badge>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="text-xs font-mono">
+                          Δ {selectedContractResult.delta?.toFixed(3)}
+                        </Badge>
+                        <Badge variant="outline" className="text-xs font-mono">
+                          LTP: ₹{selectedContractResult.ltp?.toFixed(2)}
+                        </Badge>
+                        <Badge variant="outline" className="text-xs font-mono">
+                          Lot: {selectedContractResult.lot_size}
+                        </Badge>
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            handleBuyOption(
+                              selectedContractResult.selected_contract!,
+                              selectedContractResult.lot_size!
+                            )
+                          }
+                          disabled={actionLoading === 'buy_option'}
+                          className="text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5"
+                        >
+                          <Play className="h-3 w-3 fill-current" />
+                          Simulate Buy (1 Lot)
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="text-xs text-muted-foreground bg-background/50 p-3 rounded border border-border/30">
+                      <strong>Selection Rationale:</strong> {selectedContractResult.selection_rationale}
+                    </div>
+
+                    <div className="mt-2 flex items-center gap-4 text-[11px] font-mono text-muted-foreground">
+                      <span>Source: {selectedContractResult.premium_source}</span>
+                      <span>•</span>
+                      <span>Provenance: {selectedContractResult.data_provenance}</span>
+                      <span>•</span>
+                      <span>Expiry: {selectedContractResult.expiry || 'Near Session'}</span>
+                      <span>•</span>
+                      <span>Total Premium: ₹{((selectedContractResult.ltp || 0) * (selectedContractResult.lot_size || 25)).toFixed(2)}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-lg text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-amber-400 mb-1">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      Trade Rejected: {selectedContractResult.status}
+                    </div>
+                    <p className="text-muted-foreground mb-2">
+                      {selectedContractResult.selection_rationale}
+                    </p>
+                    {selectedContractResult.rejection_reasons?.length > 0 && (
+                      <ul className="list-disc pl-5 space-y-1 text-muted-foreground/80 font-mono text-[11px]">
+                        {selectedContractResult.rejection_reasons.map((r, idx) => (
+                          <li key={idx}>{r}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
+
+          {/* 3. Active Intraday Option Positions & Trade Management Table */}
+          <div className="space-y-3">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-primary" />
+                  Active Intraday Option Positions
+                  <Badge variant="neutral" className="font-mono text-xs">
+                    {activeOptionTrades.length}
+                  </Badge>
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Real-time MTM evaluation, net P&L after ESTIMATED_NSE_v2 costs, trailing stop ratchets, and protective exits
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleEvaluateExits}
+                  disabled={evaluatingTrades}
+                  className="flex items-center gap-1.5 text-xs font-mono"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${evaluatingTrades ? 'animate-spin' : ''}`} />
+                  Evaluate Risk Exits & Momentum
+                </Button>
+              </div>
+            </div>
+
+            {activeOptionTrades.length === 0 ? (
+              <Card className="p-8 text-center border-border/40 bg-card/40">
+                <Info className="h-8 w-8 text-muted-foreground mx-auto mb-2 opacity-50" />
+                <h3 className="text-sm font-semibold text-foreground">No Active Intraday Option Positions</h3>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
+                  Select an eligible CE or PE contract above and submit a simulated BUY order. Long option positions will be monitored here with ₹500 hard loss protection and trailing stops.
+                </p>
+              </Card>
+            ) : (
+              <div className="border border-border/40 rounded-lg overflow-x-auto bg-card/40">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-muted/30 border-b border-border/40 font-mono text-muted-foreground uppercase text-[10px]">
+                    <tr>
+                      <th className="py-2.5 px-3">Symbol</th>
+                      <th className="py-2.5 px-3">Type</th>
+                      <th className="py-2.5 px-3 text-right">Qty</th>
+                      <th className="py-2.5 px-3 text-right">Entry Premium</th>
+                      <th className="py-2.5 px-3 text-right">CMP</th>
+                      <th className="py-2.5 px-3 text-right">Gross P&L</th>
+                      <th className="py-2.5 px-3 text-right">Costs (NSE_v2)</th>
+                      <th className="py-2.5 px-3 text-right">Net P&L</th>
+                      <th className="py-2.5 px-3 text-center">Trade Mode</th>
+                      <th className="py-2.5 px-3 text-right">Trailing Stop</th>
+                      <th className="py-2.5 px-3 text-center">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/20 font-mono">
+                    {activeOptionTrades.map((pos) => {
+                      const isProfit = pos.net_pnl >= 0
+                      return (
+                        <tr key={pos.position_id} className="hover:bg-muted/10 transition-colors">
+                          <td className="py-2 px-3 font-semibold text-foreground">
+                            {pos.symbol}
+                          </td>
+                          <td className="py-2 px-3">
+                            <Badge
+                              className={
+                                pos.option_type === 'CE'
+                                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] px-1.5'
+                                  : 'bg-rose-500/10 text-rose-400 border border-rose-500/30 text-[10px] px-1.5'
+                              }
+                            >
+                              {pos.option_type}
+                            </Badge>
+                          </td>
+                          <td className="py-2 px-3 text-right font-medium">{pos.quantity}</td>
+                          <td className="py-2 px-3 text-right">₹{pos.entry_price.toFixed(2)}</td>
+                          <td className="py-2 px-3 text-right font-semibold">₹{pos.current_market_price.toFixed(2)}</td>
+                          <td className={`py-2 px-3 text-right ${pos.gross_pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {pos.gross_pnl >= 0 ? '+' : ''}₹{pos.gross_pnl.toFixed(2)}
+                          </td>
+                          <td className="py-2 px-3 text-right text-muted-foreground">
+                            ₹{pos.total_costs.toFixed(2)}
+                          </td>
+                          <td className={`py-2 px-3 text-right font-bold text-sm ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {isProfit ? '+' : ''}₹{pos.net_pnl.toFixed(2)}
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            {pos.trade_mode === 'EXCEPTIONAL_MOMENTUM_RUN' ? (
+                              <Badge className="bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[10px]">
+                                MOMENTUM RUN
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                NORMAL
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-right text-amber-400 font-semibold">
+                            {pos.trailing_stop_price ? `₹${pos.trailing_stop_price.toFixed(2)}` : '—'}
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                // Find simulated position item to pass to close modal
+                                const matchedPos = positions.find((p) => p.position_id === pos.position_id)
+                                if (matchedPos) {
+                                  setCloseModalPosition(matchedPos)
+                                }
+                              }}
+                              className="h-6 px-2 text-[11px] text-rose-400 hover:text-rose-300"
+                            >
+                              Close
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: STRATEGIES & SIGNALS */}
       {activeTab === 'strategies_signals' && (
         <div className="space-y-6">
           {/* Active Strategy Signals Header & Trigger */}

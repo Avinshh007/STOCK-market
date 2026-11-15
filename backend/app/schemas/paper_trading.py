@@ -373,3 +373,98 @@ class OptionsExposureResponse(BaseModel):
     available_exposure: float
     open_options_positions_count: int
     pending_options_orders_count: int
+
+
+# ============================================================================
+# INTRADAY OPTIONS BUYING STRATEGY (STAGE 2) SCHEMAS
+# ============================================================================
+
+class OptionContractSelectionRequest(BaseModel):
+    """Request parameters for directional signal-to-option contract selection."""
+    underlying_symbol: str = "NIFTY 50"
+    direction_override: Optional[str] = None  # BULLISH, BEARISH, NEUTRAL (for testing/simulation)
+    target_delta_min: float = 0.40
+    target_delta_max: float = 0.55
+    allow_synthetic: bool = True
+
+
+class OptionContractSelectionResponse(BaseModel):
+    """Authoritative result of directional option contract selection."""
+    decision: str  # SELECTED, NO_TRADE
+    status: str    # CONTRACT_SELECTED, NO_TRADE_NEUTRAL_BIAS, UNSUPPORTED_COMMODITY, CONTRACT_EXPIRED, etc.
+    selected_contract: Optional[str] = None
+    underlying_symbol: str
+    target_option_type: Optional[str] = None  # CE, PE
+    bias_classification: str
+    combined_score: float
+    strike: Optional[float] = None
+    expiry: Optional[str] = None
+    delta: Optional[float] = None
+    ltp: Optional[float] = None
+    lot_size: Optional[int] = None
+    tick_size: Optional[float] = 0.05
+    premium_source: str
+    data_provenance: str = "SIMULATED"
+    liquidity_checks: Dict[str, Any] = Field(default_factory=dict)
+    selection_rationale: str
+    rejection_reasons: List[str] = Field(default_factory=list)
+
+
+class IntradayStrategyConfigSchema(BaseModel):
+    """Configurable parameters for Intraday Options Strategy Stage 2."""
+    strategy_id: str = "INTRADAY_OPTIONS_BUYING"
+    strategy_name: str = "Intraday Options Momentum & Wall Fade Buying"
+    premium_exposure_cap: float = 30000.0
+    planned_per_trade_loss: float = 500.0  # LOCKED: hard monetary loss threshold
+    normal_profit_target: float = 1500.0   # Configurable between ₹1,000 and ₹2,000
+    normal_profit_target_min: float = 1000.0
+    normal_profit_target_max: float = 2000.0
+    exceptional_profit_cap: float = 4000.0
+    trailing_stop_enabled: bool = True
+    trailing_stop_distance_points: float = 15.0
+    entry_cutoff_ist: str = "15:00"
+    exit_cutoff_ist: str = "15:15"
+    target_delta_min: float = 0.40
+    target_delta_max: float = 0.55
+    is_active: bool = True
+
+
+class IntradayStrategyConfigUpdate(BaseModel):
+    """Permitted runtime adjustments for Intraday Options Strategy."""
+    normal_profit_target: Optional[float] = None
+    trailing_stop_enabled: Optional[bool] = None
+    trailing_stop_distance_points: Optional[float] = None
+    is_active: Optional[bool] = None
+    planned_per_trade_loss: Optional[float] = None  # Modifying this will trigger hard rejection!
+
+
+class IntradayOptionTradeItem(BaseModel):
+    """Detailed telemetry for an active or recently evaluated intraday option trade."""
+    position_id: str
+    symbol: str
+    option_type: str
+    direction: str
+    quantity: int
+    lot_size: int
+    entry_price: float
+    current_market_price: float
+    highest_price_seen: float
+    lowest_price_seen: float
+    gross_pnl: float
+    total_costs: float
+    net_pnl: float
+    stop_loss_price: Optional[float] = None
+    trailing_stop_price: Optional[float] = None
+    trade_mode: str  # NORMAL, EXCEPTIONAL_MOMENTUM_RUN
+    status: str
+    entry_time: Optional[datetime] = None
+    safety_status: str
+    data_provenance: str = "SIMULATED"
+
+
+class IntradayTradeEvaluationResponse(BaseModel):
+    """Results from evaluating open intraday option positions against monetary rules."""
+    positions_evaluated: int
+    positions_exited: int
+    trades_evaluated: List[Dict[str, Any]] = Field(default_factory=list)
+
